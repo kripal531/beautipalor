@@ -1,8 +1,8 @@
 {
   "name": "beautipalor",
-  "version": "1.0.0",
+  "version": "2.0.0",
   "private": true,
   "type": "module",
-  "scripts": { "start": "node server.mjs", "test": "node --test" },
+  "scripts": { "start": "node server.mjs", "start:prod": "node --env-file=.env server.mjs", "test": "node --test" },
   "engines": { "node": ">=20" }
 }

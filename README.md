@@ -1,21 +1,60 @@
 # Beautipalor
 
-Beautipalor is a salon booking and automation workspace based on the Beauty Parlour Booking Automation Setup Guide. The interface uses aubergine, ivory and muted coral. All appointment times use Asia/Kolkata.
+Beautipalor is a booking, client-care and automation workspace for appointment businesses: hair and beauty salons, beauty parlours, spas, boutiques and tailoring studios, makeup and bridal studios, nail studios, barbers and skin clinics. Each business sets its own name, type, service menu, team, hours, offers and colour theme. All appointment times use Asia/Kolkata and prices use ₹.
 
 ## Run the app
 
-Install Node.js 20 or later, open this directory and run `node server.mjs`. Open [Beautipalor](http://127.0.0.1:5192/). The app has no package dependencies.
+Install Node.js 20 or later, open this directory and run `node server.mjs`. Open [Beautipalor](http://127.0.0.1:5192/). The app has no package dependencies. Run `node --test` to check the core workflows.
 
-The default workspace contains fictional clients and appointments. Changes are saved in `data/salon.json`. Set `PORT` to change the port or `BEAUTIPALOR_DATA` to use a separate data file. Run `node --test` to check the core workflows.
+Without a data file the app opens the demo salon with fictional clients. To start a real business, see **Go live** below.
+
+## Set up any business
+
+1. In **Settings → Business profile**, enter the business name, choose the business type (salon, parlour, spa, boutique, bridal studio, nail studio, barber, clinic or other), opening hours and owner WhatsApp number.
+2. Choose a colour theme: Noir & champagne gold (default), Emerald & antique gold, Aubergine & rose gold or Midnight navy & champagne.
+3. In **Starter service menu**, load the ready-made menu for your business type, then edit prices and durations in **Services**. Tick **Hide my current services** to replace the existing menu; past bookings are kept.
+4. Add team members and assign their services. Set the win-back and birthday offer codes and discounts.
+
+## Go live
+
+```bash
+cp .env.example .env      # then fill in ADMIN_PASSWORD, BUSINESS_NAME and BUSINESS_TYPE
+npm run start:prod        # node --env-file=.env server.mjs
+```
+
+Or with Docker:
+
+```bash
+docker build -t beautipalor .
+docker run -d --name beautipalor -p 5192:5192 -v beautipalor-data:/data \
+  -e ADMIN_PASSWORD='choose-a-long-password' -e BUSINESS_NAME='Aura Day Spa' -e BUSINESS_TYPE=spa \
+  -e COOKIE_SECURE=1 -e TRUST_PROXY=1 beautipalor
+```
+
+| Setting | Purpose |
+| --- | --- |
+| `ADMIN_PASSWORD` | Dashboard sign-in, at least 10 characters. Required whenever `HOST` is not `127.0.0.1`. |
+| `HOST`, `PORT` | Listening address. The default `127.0.0.1:5192` is reachable only from the same computer. |
+| `SESSION_SECRET` | Keeps sign-ins valid across restarts. |
+| `COOKIE_SECURE=1` | Use when served over HTTPS. Also sends HSTS. |
+| `TRUST_PROXY=1` | Use behind Nginx, Caddy or Cloudflare so sign-in rate limits see the real IP. |
+| `SALON_DEMO=0` | Start a real workspace instead of the demo. |
+| `BEAUTIPALOR_DATA` | Data file location. Keep it on a persistent disk. |
+| `BUSINESS_NAME`, `BUSINESS_TYPE` | Used when a new data file is created. Type loads the starter menu. |
+| `BACKUP_DAYS` | Daily copies kept in `backups/` next to the data file (default 14). |
+
+Put the app behind HTTPS (for example Caddy or Nginx with Let’s Encrypt) before opening it to the internet. **Settings → Backup** downloads a full copy at any time. `GET /healthz` returns `{"ok":true}` for uptime checks.
 
 ## Try the core workflows
 
 | Workflow | Where to try it |
 | --- | --- |
 | Missed call, booking and add-on | In **Automation**, select **Simulate missed call**, then **Book appointment**. Choose **Facial & skincare**, **Signature Facial**, the add-on and an available time. Repeat the missed call with the same number to check the 10-minute deduplication window. |
-| Reminders, rescheduling and waitlist | Add a waitlist request for a future date and a matching time. Cancel a future booking at least one hour ahead to make an offer. Use **Accept** on the waitlist. Select **Run checks** in Automation to generate eligible appointment reminders. |
+| Reminders, rescheduling and waitlist | Add a waitlist request for a future date and a matching time. Cancel a future booking at least one hour ahead to make an offer. Use **Accept** on the waitlist. Select **Run checks** in Automation to generate eligible appointment reminders. Requests for past dates expire automatically. |
 | Service due and win-back | Select **Run checks** and review the activity log. Due checks use the last completed visit and skip customers with a future booking. |
 | Campaigns, birthdays and reviews | Schedule a campaign for today, then run checks. Campaigns honor opt-in and the monthly cap. Send `STOP` in the simulator to test opt-out. Mark a booking **Done** to make it eligible for a review request two hours later. |
+
+Simulators are available only in the demo workspace. Automatic customer messages (day-before reminders, due reminders, win-back, birthday and campaigns) are sent between 09:00 and 21:00. Messages that have no destination, such as owner alerts without an owner number, are marked **Skipped**. Deliveries that fail 8 times are marked **Failed**.
 
 **Overview** shows bookings, revenue from completed visits, call conversion, add-on rate, sources, top services, waitlist fills and repeat visits. The weekly owner report is queued on Mondays at 10:00 when an owner phone number is configured.
 
@@ -33,10 +72,10 @@ $env:N8N_OUTBOX_URL = '<your n8n outbox webhook URL>'
 node server.mjs
 ```
 
-- Keep the dashboard on the salon’s machine. It binds to loopback and has no multi-user login. Where n8n runs on another host, route only the required `/hooks/` endpoints through a private connection or authenticated gateway.
+- Webhooks use `SALON_WEBHOOK_KEY` (at least 16 characters), separately from the dashboard password. Where n8n runs on another host, expose the app over HTTPS and route only the required `/hooks/` endpoints.
 - Import `automation/n8n-ingress.json` in n8n. Set the app base URL in **Forward to Beautipalor** and select a Header Auth credential with `x-salon-key` for the incoming and forwarding nodes. Use your telephony provider’s missed-call callback and the WhatsApp integration to normalize provider events into this workflow. The import includes the shared ingress and delivery contract, and provider-specific nodes require your credentials and template configuration.
 - Configure the delivery webhook at `N8N_OUTBOX_URL`. Authenticate `x-salon-key`, route calendar events and WhatsApp messages, and acknowledge only after the destination has accepted the operation. Deduplicate delivery attempts by `idempotency-key`. If you use approved WhatsApp templates, map `kind` and button IDs to your templates and pass free-form conversation responses only when your provider permits them.
-- In **Settings**, configure staff calendars, salon hours, owner phone, directions and the Google review link. Assign each service and add-on to qualified staff.
+- In **Settings**, configure team calendars, business hours, owner phone, directions and the Google review link. Assign each service and add-on to qualified staff.
 - Keep the app as the booking source of truth. To use Sheets and Looker Studio, mirror the snapshot into separate tabs, upserting or replacing rows by ID. To account for external calendar events, sync busy blocks into the app and exclude the events the app itself created.
 
 ### Webhook payloads

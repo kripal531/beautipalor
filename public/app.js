@@ -15,7 +15,8 @@ const icons = {
   chat:'<path d="M20 11a8 8 0 0 1-8 8H5l1-3a8 8 0 1 1 14-5Z"/><path d="M9 11h.01M12 11h.01M15 11h.01"/>',
   menu:'<path d="M4 6h16M4 12h16M4 18h16"/>', x:'<path d="m6 6 12 12M18 6 6 18"/>',
   more:'<circle cx="5" cy="12" r="1"/><circle cx="12" cy="12" r="1"/><circle cx="19" cy="12" r="1"/>',
-  download:'<path d="M12 3v12m-5-5 5 5 5-5M5 16v4h14v-4"/>'
+  download:'<path d="M12 3v12m-5-5 5 5 5-5M5 16v4h14v-4"/>',
+  logout:'<path d="M15 4h4v16h-4M10 8l-4 4 4 4M6 12h10"/>'
 };
 const icon = key => '<svg class="icon" viewBox="0 0 24 24" aria-hidden="true">' + (icons[key] || '') + '</svg>';
 const app = document.querySelector('#app');
@@ -42,9 +43,13 @@ const serviceName = item => [item.serviceId, item.addonId].filter(Boolean).map(i
 const percent = (a, b) => b ? Math.round(100 * a / b) + '%' : '—';
 const initials = value => String(value || '?').trim().split(/\s+/).slice(0, 2).map(word => word[0]).join('').toUpperCase();
 const palette = ['','sage','peach','gold'];
+const kind = () => state.businessTypes?.[state.settings.business] || { label:'Appointment business', place:'studio', team:'Team' };
+const teamLabel = () => kind().team;
+const SOURCES = ['Walk-in','WhatsApp','Missed call','Phone','Instagram','Website','Waitlist','Due reminder','Win-back','Campaign'];
+const THEMES = [{id:'noir',name:'Noir & champagne gold'},{id:'emerald',name:'Emerald & antique gold'},{id:'plum',name:'Aubergine & rose gold'},{id:'midnight',name:'Midnight navy & champagne'}];
 const avatar = (name, index = 0) => '<span class="avatar ' + palette[index % 4] + '" aria-hidden="true">' + escape(initials(name)) + '</span>';
 const chip = label => '<span class="chip ' + (['Booked','Done','Opted in','Active','Processed','Sent','Confirmed'].includes(label) ? 'green' :
-  ['Cancelled','No-show','Inactive','Opted out','Suppressed'].includes(label) ? 'peach' : ['Waiting','Offered','Scheduled','Queued'].includes(label) ? 'gold' : '') + '">' + escape(label) + '</span>';
+  ['Cancelled','No-show','Inactive','Opted out','Suppressed','Expired','Failed','Skipped'].includes(label) ? 'peach' : ['Waiting','Offered','Scheduled','Queued'].includes(label) ? 'gold' : '') + '">' + escape(label) + '</span>';
 const button = (label, action, glyph = '', cls = '', id = '') => '<button type="button" class="button ' + cls + '" data-action="' + action + '" data-id="' + escape(id) + '">' + (glyph ? icon(glyph) : '') + escape(label) + '</button>';
 const empty = value => '<p class="empty">' + escape(value) + '</p>';
 const selected = (a,b) => a === b ? ' selected' : '';
@@ -59,7 +64,8 @@ const table = (headers, rows, fallback) => rows.length ? '<div class="table-wrap
 
 async function api(path, payload) {
   const response = await fetch(path, payload ? { method:'POST', headers:{ 'content-type':'application/json' }, body:JSON.stringify(payload) } : {});
-  const data = await response.json();
+  const data = await response.json().catch(() => ({}));
+  if (response.status === 401 && data.login) { location.replace('/login'); throw new Error('Please sign in again.'); }
   if (!response.ok) throw new Error(data.error || 'The request could not be completed.');
   return data;
 }
@@ -71,6 +77,8 @@ async function load() {
     query.set('staff', staffFilter);
   }
   state = await api('/api/state?' + query);
+  document.documentElement.dataset.theme = state.settings.theme || 'noir';
+  document.title = state.settings.salon + ' · Appointments';
   render();
 }
 async function save(payload) { return api('/api/action', payload); }
@@ -91,11 +99,12 @@ function nav(key,glyph) {
 }
 function layout(content) {
   const name = escape(state.settings.salon);
-  return '<div class="layout"><aside class="sidebar ' + (mobileOpen ? 'open' : '') + '" aria-label="Sidebar"><div class="brand"><img src="/logo.svg" alt=""><div><b>' + name +
-    '</b><small>Salon workspace</small></div></div><nav aria-label="Salon"><div class="side-label">Workspace</div>' + nav('overview','grid') + nav('bookings','calendar') +
-    nav('customers','users') + nav('services','scissors') + nav('waitlist','clock') + '</nav><nav aria-label="Growth"><div class="side-label">Growth</div>' + nav('campaigns','megaphone') +
-    nav('automation','bolt') + nav('settings','settings') + '</nav><div class="sidebar-bottom"><div class="workspace">' + avatar('Salon Admin') +
-    '<div><b>Salon Admin</b><small>Owner workspace</small></div></div></div></aside><main class="main"><header class="topbar"><div class="crumb">' +
+  return '<div class="layout"><aside class="sidebar ' + (mobileOpen ? 'open' : '') + '" aria-label="Sidebar"><div class="brand"><span class="monogram" aria-hidden="true">' + escape(initials(state.settings.salon)) +
+    '</span><div><b>' + name + '</b><small>' + escape(state.settings.tagline || kind().label) + '</small></div></div><nav aria-label="Workspace"><div class="side-label">Workspace</div>' + nav('overview','grid') + nav('bookings','calendar') +
+    nav('customers','users') + nav('services','sparkle') + nav('waitlist','clock') + '</nav><nav aria-label="Growth"><div class="side-label">Growth</div>' + nav('campaigns','megaphone') +
+    nav('automation','bolt') + nav('settings','settings') + '</nav><div class="sidebar-bottom"><div class="workspace">' + avatar('Owner') +
+    '<div><b>Owner</b><small>' + escape(state.settings.salon) + '</small></div>' + (state.auth ? '<button type="button" class="icon-button ghost" data-action="logout" aria-label="Sign out" title="Sign out">' + icon('logout') + '</button>' : '') +
+    '</div><p class="powered">Powered by Beautipalor</p></div></aside><main class="main"><header class="topbar"><div class="crumb">' +
     '<button class="icon-button mobile-toggle" data-action="menu" aria-label="Toggle navigation" aria-expanded="' + mobileOpen + '">' + icon('menu') + '</button><span>Workspace</span>' + icon('right') +
     '<b>' + views[view()] + '</b></div><div class="top-actions"><span class="demo-state"><i></i>' + (state.settings.demo ? 'Demo workspace' : state.connected ? 'n8n configured' : 'Local workspace') +
     '</span><button type="button" class="icon-button" data-action="activity" aria-label="Recent activity">' + icon('bell') + '</button></div></header><div class="content">' + content + '</div></main></div>';
@@ -113,7 +122,7 @@ function header(title, subtitle, action = '') {
 function rowBars(data) {
   if (!data.length) return empty('No activity in this date range.');
   const max = Math.max(1,...data.map(item => item[1]));
-  const colors = ['#825278','#bd8eaa','#d68e7b','#8ea78e','#ad9051','#9b7891','#96a49a'];
+  const colors = [1,2,3,4,5,6,7].map(n => 'var(--c' + n + ')');
   return '<div class="source-list">' + data.map(([name,count],i) => '<div class="source-row"><span>' + escape(name) + '</span><div class="track"><i style="width:' + 100 * count / max + '%;--bar-color:' +
     colors[i % colors.length] + '"></i></div><b>' + count + '</b></div>').join('') + '</div>';
 }
@@ -130,8 +139,10 @@ function overview() {
     escape(localDate(date,{ weekday:'short' })) + '</small></div>').join('') + '</div></div></div>';
   const range = '<label><span hidden>Reporting period</span><select id="period" class="select">' + options([{id:'7',name:'Last 7 days'},{id:'30',name:'Last 30 days'},{id:'month',name:'This month'}],period) +
     '</select></label><label><span hidden>Staff filter</span><select id="staff-filter" class="select">' + options([{id:'',name:'All staff'},...state.staff],staffFilter) + '</select></label>';
-  return heading('Salon overview','Manage your appointments, clients and automations.',button('New appointment','new-booking','plus','primary'),localDate(state.today,{weekday:'long',day:'numeric',month:'long',year:'numeric'})) +
-    '<section class="hero"><div class="hero-content"><h2>' + (today.length ? today.length + (today.length === 1 ? ' appointment today' : ' appointments today') : 'Your day at the salon') +
+  const setup = state.services.some(item => item.active) ? '' : '<section class="card pad onboarding">' + header('Set up your business','Load a ready-made service menu for your type of business, then adjust prices in Services.') +
+    '<div class="actions">' + button('Choose business type','navigate','settings','primary','settings') + '</div></section>';
+  return heading('Overview','Manage your appointments, clients and automations.',button('New appointment','new-booking','plus','primary'),localDate(state.today,{weekday:'long',day:'numeric',month:'long',year:'numeric'})) + setup +
+    '<section class="hero"><div class="hero-content"><h2>' + (today.length ? today.length + (today.length === 1 ? ' appointment today' : ' appointments today') : 'Your day at ' + escape(state.settings.salon)) +
     '</h2><p>' + (today.length ? 'See who’s coming in and manage your schedule.' : 'New bookings will appear in your daily schedule.') + '</p>' +
     button('View schedule','navigate','calendar','hero-button','bookings') + '</div><div class="hero-art" aria-hidden="true"><div class="halo"></div>' +
     [0,30,60,90,120,150].map(turn => '<i class="petal" style="--turn:' + turn + 'deg"></i>').join('') + '<span class="spark">✦</span><span class="spark">✧</span><span class="spark">✧</span></div></section>' +
@@ -158,7 +169,7 @@ function appointmentTable(items) {
 function bookings() {
   const items = state.appointments.filter(item => appointmentFilter === 'All' || (appointmentFilter === 'Today' ? item.date === state.today : item.status === appointmentFilter))
     .sort((a,b) => (a.date >= state.today ? 0 : 1) - (b.date >= state.today ? 0 : 1) || (a.date >= state.today ? a.date.localeCompare(b.date) : b.date.localeCompare(a.date)) || a.start.localeCompare(b.start));
-  return heading('Appointments','Book, reschedule and track salon visits.',button('New appointment','new-booking','plus','primary')) +
+  return heading('Appointments','Book, reschedule and track client visits.',button('New appointment','new-booking','plus','primary')) +
     '<section class="card"><div class="wide-head">' + header('Schedule',items.length + ' appointments', '<select id="appointment-filter" class="select" aria-label="Filter appointments">' +
     options(['All','Today','Booked','Done','Cancelled','No-show'].map(name => ({id:name,name})),appointmentFilter) + '</select>') + '</div>' + appointmentTable(items) + '</section>';
 }
@@ -173,8 +184,8 @@ function customers() {
 }
 function services() {
   return heading('Services','Set prices, appointment lengths, repeat reminders and add-ons.',button('Add service','service','plus','primary')) +
-    '<section class="services-grid">' + state.services.map((item,i) => '<article class="card pad service-card"><span class="kpi-icon ' + palette[i % 4] + '">' + icon('scissors') +
-      '</span><h2>' + escape(item.name) + '</h2><p class="muted">' + escape(item.category) + ' · ' + item.duration + ' min</p><p class="amount">' + escape(money(item.price)) +
+    '<section class="services-grid">' + state.services.map((item,i) => '<article class="card pad service-card"><span class="kpi-icon ' + palette[i % 4] + '">' + icon('sparkle') +
+      '</span><h2>' + escape(item.name) + '</h2><p class="muted">' + escape(item.category) + ' · ' + item.duration + ' min</p><p class="amount">' + escape(item.price ? money(item.price) : 'Complimentary') +
       '</p><div class="card-footer">' + chip(item.active ? 'Active' : 'Inactive') + button('Edit','service','','clean',item.id) + '</div></article>').join('') + '</section>';
 }
 function waitlist() {
@@ -210,25 +221,38 @@ function automation() {
   const tools = state.settings.demo ? button('Simulate missed call','missed-call','phone') + button('Try booking chat','chat','chat','primary') :
     button('Connection settings','navigate','settings','primary','settings');
   return heading('Automation','Review workflow activity and run scheduled checks.',tools) + '<div class="grid"><section class="card pad">' +
-    header('Workflows',state.settings.demo ? 'Available in demo mode' : 'Salon automation') + workflowList.map(([glyph,title,description],i) =>
+    header('Workflows',state.settings.demo ? 'Available in demo mode' : 'Running every minute') + workflowList.map(([glyph,title,description],i) =>
       '<div class="workflow"><span class="kpi-icon ' + palette[i] + '">' + icon(glyph) + '</span><div><h3>' + title + '</h3><p>' + description + '</p></div></div>').join('') +
     '</section><section class="card pad">' + header('Delivery',state.settings.demo ? 'Messages are simulated in this workspace.' : state.connected ? 'Queued events are delivered to your n8n webhook.' : 'Connect an n8n webhook to deliver queued messages.') +
     button('Run checks','run','bolt','primary') + '</section></div><section class="card pad">' + header('Recent activity','Booking, reminder and campaign events') + activity() + '</section>';
 }
 function settings() {
   const s = state.settings;
-  return heading('Settings','Configure your salon hours, staff and customer messaging.') +
-    '<div class="grid"><section class="card pad">' + header('Salon settings','All schedules use Asia/Kolkata.') + '<form class="form" data-form="settings">' +
-    fieldset(input('Salon name','salon',s.salon,'text','required') + input('Owner WhatsApp number','owner',s.owner,'tel') + input('Opening time','open',s.open,'time','required') +
-    input('Closing time','close',s.close,'time','required') + input('Slot interval in minutes','step',s.step,'number','min="5" max="120" required') +
-    input('Monthly offers per client','cap',s.cap,'number','min="0" max="20" required') + input('Win-back interval in days','winback',s.winback,'number','min="1" max="89" required') +
-    input('Google review link','review',s.review,'url') + input('Salon directions link','maps',s.maps,'url')) +
+  const types = Object.entries(state.businessTypes || {}).map(([id,item]) => ({ id,name:item.label }));
+  const swatches = '<div class="swatches" role="radiogroup" aria-label="Colour theme">' + THEMES.map(theme => '<label class="swatch" data-swatch="' + theme.id + '"><input type="radio" name="theme" value="' + theme.id + '"' +
+    (s.theme === theme.id ? ' checked' : '') + '><span class="swatch-colors"><i></i><i></i><i></i></span><span>' + escape(theme.name) + '</span></label>').join('') + '</div>';
+  return heading('Settings','Configure your business profile, branding, hours, team and customer messaging.') +
+    '<div class="grid"><section class="card pad">' + header('Business profile','All schedules use India time (Asia/Kolkata).') + '<form class="form" data-form="settings">' +
+    fieldset(input('Business name','salon',s.salon,'text','required maxlength="120"') + select('Business type','business',types,s.business) +
+    input('Tagline (optional)','tagline',s.tagline,'text','maxlength="80" placeholder="' + escape(kind().label) + '"') + input('Owner WhatsApp number','owner',s.owner,'tel') +
+    input('Opening time','open',s.open,'time','required') + input('Closing time','close',s.close,'time','required') + input('Slot interval in minutes','step',s.step,'number','min="5" max="120" required') +
+    input('Monthly offers per client','cap',s.cap,'number','min="0" max="20" required') + input('Google review link','review',s.review,'url') + input('Directions link','maps',s.maps,'url') +
+    '<div class="full"><p class="muted">Colour theme</p>' + swatches + '</div>' +
+    '<div class="full subhead"><h3>Automatic offers</h3><p class="muted">Sent only to clients who opted in, within the monthly limit.</p></div>' +
+    input('Win-back after (days)','winback',s.winback,'number','min="1" max="89" required') + input('Win-back code','winbackCode',s.winbackCode,'text','required pattern="[A-Za-z0-9_\\-]{3,20}"') +
+    input('Win-back discount (₹)','winbackDiscount',s.winbackDiscount,'number','min="0" required') + input('Birthday code','birthdayCode',s.birthdayCode,'text','required pattern="[A-Za-z0-9_\\-]{3,20}"') +
+    input('Birthday discount (₹)','birthdayDiscount',s.birthdayDiscount,'number','min="0" required')) +
     '<p class="error" role="alert"></p><div><button class="button primary" type="submit">Save settings</button></div></form></section>' +
-    '<section class="card pad">' + header('Staff','Set services, days off and calendar IDs.',button('Add staff','staff','plus')) +
+    '<div class="stack"><section class="card pad">' + header(teamLabel(),'Set services, days off and calendar IDs.',button('Add member','staff','plus')) +
     '<ul class="list">' + state.staff.map((item,i) => '<li><div class="person">' + avatar(item.name,i) + '<div><strong>' + escape(item.name) + '</strong><small>' + item.services.length +
-    ' services</small></div></div>' + button('Edit','staff','','',item.id) + '</li>').join('') +
-    '</ul></section></div><section class="card pad">' + header('Busy hours','Block staff time for breaks or other commitments.',button('Block time','block','plus')) +
-    table(['Staff','Date','Time','Reason','Actions'],state.blocks.map(item => [escape(staff(item.staffId)?.name),escape(localDate(item.date)),escape(localTime(item.start) + ' – ' + localTime(item.end)),
+    ' services</small></div></div>' + button('Edit','staff','','',item.id) + '</li>').join('') + '</ul></section>' +
+    '<section class="card pad">' + header('Starter service menu','Add a ready-made menu for any business type. Existing services are kept.') +
+    '<form class="form" data-form="template">' + select('Business type','business',types,s.business) + check('Hide my current services (past bookings are kept)','replace',false) +
+    '<p class="error" role="alert"></p><div><button class="button" type="submit">' + icon('plus') + 'Load services</button></div></form></section>' +
+    '<section class="card pad">' + header('Backup','Download a full copy of your data. Daily copies are also kept next to the data file.') +
+    '<a class="button" href="/api/export" download>' + icon('download') + 'Download backup</a></section></div></div>' +
+    '<section class="card pad">' + header('Busy hours','Block team time for breaks or other commitments.',button('Block time','block','plus')) +
+    table(['Team member','Date','Time','Reason','Actions'],state.blocks.map(item => [escape(staff(item.staffId)?.name),escape(localDate(item.date)),escape(localTime(item.start) + ' – ' + localTime(item.end)),
       escape(item.reason || (item.external ? 'Calendar event' : 'Busy')),item.external ? 'Calendar sync' : button('Remove','unblock','','',item.id)]),'No time blocks.') + '</section>';
 }
 const pages = { overview,bookings,customers,services,waitlist,campaigns,automation,settings };
@@ -250,7 +274,7 @@ function bookingForm() {
     '<div id="new-client" class="fields full">' + input('Customer name','name','','text','required') + input('WhatsApp number','phone','','tel','required') + '</div>' +
     input('Appointment date','date',state.today,'date','required min="' + state.today + '"') + select('Staff','staffId',[{id:'',name:'Any available staff'},...state.staff]) +
     '<div id="combo-field" class="full"></div><label class="field full">Available time<select name="slot" required><option value="">Choose a service first</option></select></label>' +
-    select('Booking source','source',['Walk-in','WhatsApp','Missed call','Waitlist','Due reminder','Win-back','Campaign'].map(name => ({id:name,name})))),
+    select('Booking source','source',SOURCES.map(name => ({id:name,name})))),
     'Confirm appointment');
 }
 function appointmentDialog(id) {
@@ -306,7 +330,7 @@ function campaignForm() {
     state.today + '"') + input('Segment tag','segment','all','text','required') + input('Offer code','code') + input('Discount (₹)','discount',0,'number','min="0" required')),'Schedule campaign');
 }
 function blockForm() {
-  formDialog('Block staff time','block',fieldset(select('Staff','staffId',state.staff) + input('Date','date',state.today,'date','required') +
+  formDialog('Block team time','block',fieldset(select(teamLabel(),'staffId',state.staff) + input('Date','date',state.today,'date','required') +
     input('From','start',state.settings.open,'time','required') + input('Until','end',state.settings.close,'time','required') + input('Reason','reason')),'Block time');
 }
 let slotRequest = 0;
@@ -376,6 +400,7 @@ document.addEventListener('click', async event => {
   switch (action) {
     case 'navigate': navigate(id); break;
     case 'menu': mobileOpen = !mobileOpen; render(); break;
+    case 'logout': await fetch('/api/logout',{method:'POST'}); location.replace('/login'); break;
     case 'activity': open('Recent activity',activity()); break;
     case 'close': dialog.close(); break;
     case 'new-booking': bookingForm(); break;
@@ -400,7 +425,7 @@ document.addEventListener('click', async event => {
     case 'wait-accept': await perform({type:'waitlist-reply',id,accepted:true},'Waitlist slot booked.'); break;
     case 'wait-decline': await perform({type:'waitlist-reply',id,accepted:false},'Waitlist offer declined.'); break;
     case 'campaign-cancel': await perform({type:'campaign-cancel',id},'Campaign cancelled.'); break;
-    case 'unblock': await perform({type:'unblock',id},'Staff time reopened.'); break;
+    case 'unblock': await perform({type:'unblock',id},'Time reopened.'); break;
     case 'run':
       target.disabled = true;
       await perform({type:'run'},result => result.created + (result.created === 1 ? ' activity recorded.' : ' activities recorded.'));
@@ -414,6 +439,7 @@ document.addEventListener('change', event => {
   if (element.id === 'period') { period = element.value; void load().catch(error => toast(error.message)); return; }
   if (element.id === 'staff-filter') { staffFilter = element.value; void load().catch(error => toast(error.message)); return; }
   if (element.id === 'appointment-filter') { appointmentFilter = element.value; render(); return; }
+  if (element.name === 'theme' && element.form?.dataset.form === 'settings') { document.documentElement.dataset.theme = element.value; return; }
   const form = element.form;
   if (!form) return;
   if (form.dataset.form === 'chat-phone') {
@@ -458,6 +484,7 @@ document.addEventListener('submit', async event => {
     if (['book','reschedule'].includes(type)) [payload.start,payload.staffId] = (values.slot || '').split('|');
     if (['book','waitlist'].includes(type)) payload.combo = data.has('combo');
     if (type === 'customer') payload.consent = data.has('consent');
+    if (type === 'template') payload.replace = data.has('replace');
     if (type === 'service') {
       payload.staff = data.getAll('staff');
       payload.active = data.has('active');
@@ -466,7 +493,7 @@ document.addEventListener('submit', async event => {
       payload.services = data.getAll('services');
       payload.daysOff = data.getAll('daysOff').map(Number);
     }
-    for (const field of ['price','duration','repeat','discount','step','cap','winback']) if (data.has(field)) payload[field] = Number(values[field]);
+    for (const field of ['price','duration','repeat','discount','step','cap','winback','winbackDiscount','birthdayDiscount']) if (data.has(field)) payload[field] = Number(values[field]);
     const result = await save(payload);
     if (dialog.open) dialog.close();
     if (type === 'missed-call') {
@@ -477,7 +504,8 @@ document.addEventListener('submit', async event => {
     }
     await load();
     const messages = {book:'Appointment confirmed.',reschedule:'Appointment rescheduled.',customer:'Customer saved.',service:'Service saved.',staff:'Staff member saved.',
-      waitlist:'Customer added to the waitlist.',campaign:'Campaign scheduled.',block:'Staff time blocked.',settings:'Settings saved.',
+      waitlist:'Customer added to the waitlist.',campaign:'Campaign scheduled.',block:'Time blocked.',settings:'Settings saved.',
+      template:result.added + ' services added. Review prices in Services.',
       'missed-call':result.duplicate ? 'Duplicate call recorded. No second message.' : 'Missed-call message simulated.'};
     toast(messages[type] || 'Saved.');
   } catch (error) {

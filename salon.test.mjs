@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { action, initial, instant, run, slots } from './salon.mjs';
+import { action, initial, instant, normalize, run, slots } from './salon.mjs';
 
 const now = instant('2026-12-16', '09:00');
 const date = '2026-12-17';
@@ -84,4 +84,48 @@ test('marketing enforces opt-in, monthly cap and STOP while due reminders dedupl
   chat(state,a.phone,'STOP');
   assert.equal(a.consent,false);
   assert.equal(state.messages.find(item => item.kind === 'winback').status,'Suppressed');
+});
+
+test('owner messages without an owner number are skipped instead of staying queued', () => {
+  const state = initial(now, false);
+  book(state);
+  assert.equal(state.messages.find(item => item.kind === 'owner_booking').status, 'Skipped');
+  assert.equal(state.messages.find(item => item.kind === 'booking_confirmed').status, 'Queued');
+});
+
+test('tomorrow reminders wait for daytime and past waitlist requests expire', () => {
+  const state = initial(now, false);
+  const late = instant('2026-12-16', '23:30');
+  book(state);
+  const entry = action(state, { type:'waitlist', ...client('Neha','02'), serviceId:'facial', date:'2026-12-16', from:'10:00', to:'14:00' }, now);
+  run(state, late);
+  assert.equal(state.messages.filter(item => item.kind === 'appt_reminder').length, 0);
+  run(state, instant(date, '00:10'));
+  assert.equal(entry.status, 'Expired');
+  run(state, instant(date, '09:05'));
+  assert.equal(state.messages.filter(item => item.kind === 'appt_reminder').length, 1);
+});
+
+test('chat asks again for a short name and supports categories containing a colon', () => {
+  const state = initial(now, false);
+  state.services[0].category = 'Skin: facials';
+  const phone = '919000000007';
+  for (const choice of ['hi','category:Skin: facials','service:facial','single','date:' + date,'slot:11:00']) chat(state, phone, choice);
+  assert.match(chat(state, phone, 'A').message, /name/);
+  assert.match(chat(state, phone, 'Ritu').message, /Confirmed/);
+});
+
+test('any business type can load a starter menu and old data files are upgraded', () => {
+  const state = initial(now, false);
+  const result = action(state, { type:'template', business:'boutique', replace:true }, now);
+  assert.equal(result.added, 9);
+  assert.equal(state.settings.business, 'boutique');
+  assert.equal(state.services.filter(item => item.active).length, 9);
+  assert.ok(state.staff.every(member => member.services.length >= 9));
+  assert.throws(() => action(state, { type:'template', business:'casino' }, now), /business type/);
+  const old = normalize({ settings:{ salon:'Glow Spa', open:'09:00', close:'19:00', step:30, winback:60, cap:2, demo:false }, services:[], staff:[], customers:[{ id:'x', phone:'919000000001', name:'A' }] });
+  assert.equal(old.settings.theme, 'noir');
+  assert.equal(old.settings.winbackCode, 'MISSU100');
+  assert.deepEqual(old.waitlist, []);
+  assert.equal(old.customers[0].tags, '');
 });
