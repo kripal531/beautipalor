@@ -1,25 +1,78 @@
 import { createServer } from 'node:http';
-import { readFileSync, writeFileSync, renameSync, mkdirSync, existsSync } from 'node:fs';
-import { resolve, dirname } from 'node:path';
+import { readFileSync, writeFileSync, renameSync, mkdirSync, existsSync, readdirSync, unlinkSync, copyFileSync } from 'node:fs';
+import { resolve, dirname, join, basename } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { timingSafeEqual } from 'node:crypto';
-import { initial, action, slots, run, day, dateAfter, metrics, missedCall, chat } from './salon.mjs';
+import { timingSafeEqual, createHmac, randomBytes, scryptSync } from 'node:crypto';
+import { initial, normalize, action, slots, run, day, dateAfter, metrics, missedCall, chat, BUSINESS_TYPES } from './salon.mjs';
 
 const root = dirname(fileURLToPath(import.meta.url));
-const file = resolve(process.env.BEAUTIPALOR_DATA || resolve(root, 'data/salon.json'));
-const port = Number(process.env.PORT || 5192);
-const bridge = process.env.N8N_OUTBOX_URL;
-const secret = process.env.SALON_WEBHOOK_KEY;
-if (bridge && !secret) throw new Error('Set SALON_WEBHOOK_KEY before connecting n8n.');
+const env = process.env;
+const file = resolve(env.BEAUTIPALOR_DATA || resolve(root, 'data/salon.json'));
+const port = Number(env.PORT || 5192);
+const host = env.HOST || '127.0.0.1';
+const bridge = env.N8N_OUTBOX_URL;
+const secret = env.SALON_WEBHOOK_KEY;
+const password = env.ADMIN_PASSWORD || '';
+const secureCookie = env.COOKIE_SECURE === '1';
+const backups = Number(env.BACKUP_DAYS ?? 14);
+const loopback = ['127.0.0.1', '::1', 'localhost'].includes(host);
+const MAX_ATTEMPTS = 8;
 
-function save(state) {
+if (bridge && !secret) throw new Error('Set SALON_WEBHOOK_KEY before connecting n8n.');
+if (secret && secret.length < 16) throw new Error('SALON_WEBHOOK_KEY must be at least 16 characters.');
+if (!loopback && !password) throw new Error('Set ADMIN_PASSWORD before listening on ' + host + '. Without it anyone on the network could open the dashboard.');
+if (password && password.length < 10) throw new Error('ADMIN_PASSWORD must be at least 10 characters.');
+
+// ---------- Storage ----------
+function save(value) {
   mkdirSync(dirname(file), { recursive: true });
-  writeFileSync(file + '.tmp', JSON.stringify(state, null, 2));
+  writeFileSync(file + '.tmp', JSON.stringify(value));
   renameSync(file + '.tmp', file);
+  backup();
 }
 
-let state = existsSync(file) ? JSON.parse(readFileSync(file, 'utf8')) : initial(Date.now(), process.env.SALON_DEMO !== '0');
-if (!existsSync(file)) save(state);
+let lastBackup = '';
+function backup() {
+  if (!backups) return;
+  const today = day();
+  if (lastBackup === today) return;
+  const folder = join(dirname(file), 'backups');
+  try {
+    mkdirSync(folder, { recursive: true });
+    const base = basename(file, '.json');
+    const name = base + '-' + today + '.json';
+    if (!existsSync(join(folder, name))) copyFileSync(file, join(folder, name));
+    const old = readdirSync(folder).filter(item => item.startsWith(base + '-') && /-\d{4}-\d{2}-\d{2}\.json$/.test(item)).sort().slice(0, -backups);
+    for (const item of old) unlinkSync(join(folder, item));
+    lastBackup = today;
+  } catch (error) {
+    console.error('Backup failed:', error.message);
+  }
+}
+
+function load() {
+  if (!existsSync(file)) {
+    const demo = env.SALON_DEMO !== '0';
+    const fresh = initial(Date.now(), demo);
+    if (!demo) {
+      // A live workspace starts clean: one owner profile and no services until the owner loads a menu in Settings.
+      fresh.services = [];
+      fresh.staff = [{ id: 'owner', name: 'Owner', services: [], daysOff: [], calendarId: '' }];
+      if (env.BUSINESS_NAME) fresh.settings.salon = env.BUSINESS_NAME.slice(0, 120);
+      if (BUSINESS_TYPES[env.BUSINESS_TYPE]) action(fresh, { type: 'template', business: env.BUSINESS_TYPE });
+    }
+    return fresh;
+  }
+  try {
+    return normalize(JSON.parse(readFileSync(file, 'utf8')));
+  } catch (error) {
+    console.error('Could not read ' + file + '. Restore the latest copy from the backups folder next to it.');
+    throw error;
+  }
+}
+
+let state = load();
+save(state);
 
 function mutate(change) {
   const next = structuredClone(state);
@@ -29,39 +82,102 @@ function mutate(change) {
   return result;
 }
 
+// ---------- Authentication ----------
+const sessionKey = env.SESSION_SECRET ? Buffer.from(env.SESSION_SECRET) : randomBytes(32);
+const passwordHash = password ? scryptSync(password, 'beautipalor-admin', 32) : null;
+const SESSION_DAYS = 14;
+const failures = new Map();
+
+function same(a, b) {
+  return a.length === b.length && timingSafeEqual(a, b);
+}
+function sign(expires) {
+  return expires + '.' + createHmac('sha256', sessionKey).update(String(expires)).digest('base64url');
+}
+function cookies(request) {
+  return Object.fromEntries((request.headers.cookie || '').split(';').map(part => part.trim().split('=')).filter(([key]) => key).map(([key, ...rest]) => [key, rest.join('=')]));
+}
+function signedIn(request) {
+  if (!password) return true;
+  const token = cookies(request).bp_session || '';
+  const [expires] = token.split('.');
+  return Number(expires) > Date.now() && same(Buffer.from(token), Buffer.from(sign(expires)));
+}
+function sessionCookie(value, maxAge) {
+  return 'bp_session=' + value + '; Path=/; HttpOnly; SameSite=Strict; Max-Age=' + maxAge + (secureCookie ? '; Secure' : '');
+}
+function clientIp(request) {
+  return (env.TRUST_PROXY === '1' && String(request.headers['x-forwarded-for'] || '').split(',')[0].trim()) || request.socket.remoteAddress || '';
+}
+
 function authorized(value) {
   if (!secret || typeof value !== 'string') return false;
-  const expected = Buffer.from(secret);
-  const provided = Buffer.from(value);
-  return expected.length === provided.length && timingSafeEqual(expected, provided);
+  return same(Buffer.from(secret), Buffer.from(value));
 }
 
+// ---------- HTTP helpers ----------
 async function body(request) {
-  let buffer = '';
+  const chunks = [];
+  let size = 0;
   for await (const chunk of request) {
-    buffer += chunk;
-    if (buffer.length > 64000) throw new Error('Request is too large.');
+    size += chunk.length;
+    if (size > 64000) throw new Error('Request is too large.');
+    chunks.push(chunk);
   }
+  const buffer = Buffer.concat(chunks).toString('utf8');
   if (request.headers['content-type']?.includes('application/x-www-form-urlencoded')) return Object.fromEntries(new URLSearchParams(buffer));
-  return buffer ? JSON.parse(buffer) : {};
+  if (!buffer) return {};
+  try {
+    const value = JSON.parse(buffer);
+    if (!value || typeof value !== 'object' || Array.isArray(value)) throw new Error();
+    return value;
+  } catch {
+    throw new Error('Send a JSON object.');
+  }
 }
 
-function json(response, status, value) {
-  response.writeHead(status, { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store', 'x-content-type-options': 'nosniff' });
+const security = {
+  'x-content-type-options': 'nosniff', 'referrer-policy': 'no-referrer', 'x-frame-options': 'DENY', 'permissions-policy': 'camera=(), microphone=(), geolocation=()',
+  'content-security-policy': "default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'",
+  ...(secureCookie ? { 'strict-transport-security': 'max-age=31536000; includeSubDomains' } : {})
+};
+function json(response, status, value, headers = {}) {
+  response.writeHead(status, { ...security, 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store', ...headers });
   response.end(JSON.stringify(value));
 }
+function sameOrigin(request) {
+  const origin = request.headers.origin;
+  if (!origin) return true;
+  try { return new URL(origin).host === request.headers.host; } catch { return false; }
+}
 
-const assets = { '/': ['index.html','text/html'], '/app.js': ['app.js','text/javascript'], '/style.css': ['style.css','text/css'], '/logo.svg': ['logo.svg','image/svg+xml'] };
+const assets = {
+  '/': ['index.html', 'text/html'], '/login': ['login.html', 'text/html'], '/app.js': ['app.js', 'text/javascript'], '/login.js': ['login.js', 'text/javascript'],
+  '/style.css': ['style.css', 'text/css'], '/logo.svg': ['logo.svg', 'image/svg+xml']
+};
+const publicAssets = new Set(['/login', '/login.js', '/style.css', '/logo.svg']);
+const cache = new Map();
+function asset(name) {
+  if (!cache.has(name) || env.NODE_ENV !== 'production') cache.set(name, readFileSync(resolve(root, 'public', name)));
+  return cache.get(name);
+}
+function redirect(response, location) {
+  response.writeHead(302, { location, 'cache-control': 'no-store' });
+  response.end();
+}
+
 const app = createServer(async (request, response) => {
   try {
     const url = new URL(request.url, 'http://localhost');
     const path = url.pathname;
     const method = request.method;
+    if (method === 'GET' && path === '/healthz') return json(response, 200, { ok: true });
     if (method === 'GET' && assets[path]) {
+      if (!publicAssets.has(path) && !signedIn(request)) return redirect(response, '/login');
+      if (path === '/login' && (!password || signedIn(request))) return redirect(response, '/');
       const [filename, type] = assets[path];
-      response.writeHead(200, { 'content-type': type + '; charset=utf-8', 'cache-control': 'no-cache', 'x-content-type-options': 'nosniff',
-        'content-security-policy': "default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self'; base-uri 'none'; frame-ancestors 'none'" });
-      return response.end(readFileSync(resolve(root, 'public', filename)));
+      response.writeHead(200, { ...security, 'content-type': type + '; charset=utf-8', 'cache-control': 'no-cache' });
+      return response.end(asset(filename));
     }
     if (path.startsWith('/hooks/')) {
       if (!authorized(request.headers['x-salon-key'])) return json(response, 401, { error: 'Invalid webhook key.' });
@@ -75,7 +191,7 @@ const app = createServer(async (request, response) => {
         if (path === '/hooks/whatsapp') return json(response, 200, mutate(data => chat(data, input, Date.now())));
         if (path === '/hooks/calendar') {
           const result = mutate(data => {
-            if (!data.staff.some(member => member.id === input.staffId) || !Array.isArray(input.blocks)) throw new Error('Invalid calendar feed.');
+            if (!data.staff.some(member => member.id === input.staffId) || !Array.isArray(input.blocks) || input.blocks.length > 500) throw new Error('Invalid calendar feed.');
             data.blocks = data.blocks.filter(item => item.staffId !== input.staffId || !item.external);
             for (const block of input.blocks) {
               const created = action(data, { ...block, staffId: input.staffId, type: 'block' });
@@ -88,21 +204,44 @@ const app = createServer(async (request, response) => {
       }
       return json(response, 404, { error: 'Webhook not found.' });
     }
+    if (path === '/api/login' && method === 'POST') {
+      if (!sameOrigin(request)) return json(response, 403, { error: 'Invalid request origin.' });
+      const ip = clientIp(request);
+      const record = failures.get(ip);
+      const recent = record && Date.now() - record.at < 15 * 60000;
+      if (recent && record.count >= 8) return json(response, 429, { error: 'Too many attempts. Try again in 15 minutes.' });
+      const input = await body(request);
+      const given = scryptSync(String(input.password ?? ''), 'beautipalor-admin', 32);
+      if (!passwordHash || !same(given, passwordHash)) {
+        failures.set(ip, { count: (recent ? record.count : 0) + 1, at: Date.now() });
+        return json(response, 401, { error: 'Incorrect password.' });
+      }
+      failures.delete(ip);
+      return json(response, 200, { ok: true }, { 'set-cookie': sessionCookie(sign(Date.now() + SESSION_DAYS * 86400000), SESSION_DAYS * 86400) });
+    }
+    if (path === '/api/logout' && method === 'POST') return json(response, 200, { ok: true }, { 'set-cookie': sessionCookie('', 0) });
+    if (path.startsWith('/api/') && !signedIn(request)) return json(response, 401, { error: 'Please sign in again.', login: true });
     if (method === 'GET' && path === '/api/state') {
       const today = day();
       const start = url.searchParams.get('start') || dateAfter(today, -6);
       const end = url.searchParams.get('end') || today;
       const staff = url.searchParams.get('staff') || '';
-      return json(response, 200, { ...state, sessions: undefined, today, start, end, metrics: metrics(state, start, end, staff), connected: !!bridge });
+      return json(response, 200, { ...state, sessions: undefined, messages: state.messages.slice(-300), today, start, end, metrics: metrics(state, start, end, staff),
+        connected: !!bridge, auth: !!password,
+        businessTypes: Object.fromEntries(Object.entries(BUSINESS_TYPES).map(([key, item]) => [key, { label: item.label, place: item.place, team: item.team, count: item.services.length }])) });
     }
     if (method === 'GET' && path === '/api/slots') {
       const input = Object.fromEntries(url.searchParams);
       return json(response, 200, slots(state, { ...input, combo: input.combo === 'true' }));
     }
+    if (method === 'GET' && path === '/api/export') {
+      return json(response, 200, { ...state, sessions: undefined, exportedAt: new Date().toISOString() },
+        { 'content-disposition': 'attachment; filename="beautipalor-backup-' + day() + '.json"' });
+    }
     if (method === 'POST' && path === '/api/action') {
-      if (!request.headers['content-type']?.startsWith('application/json') ||
-        (request.headers.origin && new URL(request.headers.origin).host !== request.headers.host)) return json(response, 403, { error: 'Invalid request origin.' });
+      if (!request.headers['content-type']?.startsWith('application/json') || !sameOrigin(request)) return json(response, 403, { error: 'Invalid request origin.' });
       const input = await body(request);
+      if (['missed-call', 'chat'].includes(input.type) && !state.settings.demo) return json(response, 403, { error: 'Simulators are only available in the demo workspace.' });
       const result = mutate(data => action(data, input));
       return json(response, 200, result);
     }
@@ -116,6 +255,7 @@ const app = createServer(async (request, response) => {
   }
 });
 
+// ---------- Outbox delivery ----------
 let delivering = false;
 async function deliver() {
   if (!bridge || delivering || state.settings.demo) return;
@@ -128,6 +268,7 @@ async function deliver() {
     if (!response.ok) throw new Error('n8n returned HTTP ' + response.status);
     mutate(data => {
       const item = data.messages.find(item => item.id === message.id);
+      if (!item) return;
       item.status = 'Sent';
       item.sentAt = Date.now();
     });
@@ -135,14 +276,30 @@ async function deliver() {
     console.error('Delivery retry:', error.message);
     mutate(data => {
       const item = data.messages.find(item => item.id === message.id);
+      if (!item) return;
       item.attempts = (item.attempts || 0) + 1;
-      item.retryAt = Date.now() + Math.min(3600000, 15000 * 2 ** item.attempts);
+      if (item.attempts >= MAX_ATTEMPTS) item.status = 'Failed';
+      else item.retryAt = Date.now() + Math.min(3600000, 15000 * 2 ** item.attempts);
     });
   } finally {
     delivering = false;
   }
 }
 
-setInterval(() => { try { if (!state.settings.demo) mutate(data => run(data)); } catch (error) { console.error(error); } }, 60000).unref();
-setInterval(() => { void deliver(); }, 1000).unref();
-app.listen(port, '127.0.0.1', () => console.log('Beautipalor is running at http://127.0.0.1:' + port));
+const timers = [
+  setInterval(() => { try { if (!state.settings.demo) mutate(data => run(data)); } catch (error) { console.error(error); } }, 60000),
+  setInterval(() => { void deliver(); }, 1000)
+];
+app.headersTimeout = 15000;
+app.requestTimeout = 30000;
+app.listen(port, host, () => console.log('Beautipalor is running at http://' + (host.includes(':') ? '[' + host + ']' : host) + ':' + port +
+  (password ? ' (sign-in required)' : ' (no sign-in: local use only)') + (state.settings.demo ? ' · demo workspace' : '')));
+
+function shutdown(signal) {
+  console.log(signal + ' received, shutting down.');
+  for (const timer of timers) clearInterval(timer);
+  app.close(() => process.exit(0));
+  setTimeout(() => process.exit(0), 5000).unref();
+}
+process.on('SIGTERM', () => shutdown('SIGTERM'));
+process.on('SIGINT', () => shutdown('SIGINT'));

@@ -21,6 +21,67 @@ const row = (list, key, message) => {
   require(item, message);
   return item;
 };
+const splitChoice = value => {
+  const at = value.indexOf(':');
+  return at < 0 ? [value, ''] : [value.slice(0, at), value.slice(at + 1)];
+};
+const hourIn = now => Number(new Intl.DateTimeFormat('en-GB', { timeZone: 'Asia/Kolkata', hour: '2-digit', hourCycle: 'h23' }).format(now));
+// Customer messages that are not time-critical are only sent during these local hours.
+const QUIET_END = 9;
+const QUIET_START = 21;
+export const SOURCES = ['Walk-in', 'WhatsApp', 'Missed call', 'Waitlist', 'Due reminder', 'Win-back', 'Campaign', 'Phone', 'Instagram', 'Website'];
+export const THEMES = ['noir', 'emerald', 'plum', 'midnight'];
+
+// Business types the workspace can be set up for, with a starter service catalogue for each.
+export const BUSINESS_TYPES = {
+  salon: { label: 'Hair & beauty salon', place: 'salon', team: 'Stylists', services: [
+    ['Haircut & blow-dry', 'Hair', 600, 45, 35], ['Hair Spa', 'Hair', 1200, 60, 30], ['Global Hair Colour', 'Hair', 3500, 120, 45],
+    ['Keratin Treatment', 'Hair', 5500, 150, 90], ['Signature Facial', 'Skin', 1500, 60, 30], ['Eyebrow Threading', 'Threading & waxing', 100, 15, 21],
+    ['Full Arms Waxing', 'Threading & waxing', 550, 30, 28], ['Gel Manicure', 'Hands & feet', 950, 45, 28], ['Spa Pedicure', 'Hands & feet', 900, 50, 30] ] },
+  parlour: { label: 'Beauty parlour', place: 'parlour', team: 'Beauticians', services: [
+    ['Eyebrow Threading', 'Threading & waxing', 60, 15, 21], ['Upper Lip Threading', 'Threading & waxing', 40, 10, 21], ['Full Arms Waxing', 'Threading & waxing', 400, 30, 28],
+    ['Fruit Facial', 'Facial & skincare', 700, 60, 30], ['Gold Facial', 'Facial & skincare', 1200, 60, 30], ['D-Tan Pack', 'Facial & skincare', 500, 30, 21],
+    ['Haircut', 'Hair', 300, 30, 35], ['Party Makeup', 'Makeup', 2000, 90, 0], ['Mehendi (both hands)', 'Mehendi', 800, 60, 0] ] },
+  spa: { label: 'Spa & wellness', place: 'spa', team: 'Therapists', services: [
+    ['Swedish Massage', 'Massage', 2500, 60, 30], ['Deep Tissue Massage', 'Massage', 3000, 60, 30], ['Aromatherapy Massage', 'Massage', 2800, 75, 30],
+    ['Balinese Massage', 'Massage', 3200, 90, 30], ['Foot Reflexology', 'Massage', 1500, 45, 21], ['Body Scrub & Wrap', 'Body rituals', 3500, 75, 45],
+    ['Hydrating Facial', 'Skin', 2200, 60, 30], ['Couple Spa Ritual', 'Packages', 7000, 120, 0], ['Steam & Sauna', 'Wellness', 800, 30, 14] ] },
+  boutique: { label: 'Boutique & tailoring', place: 'boutique', team: 'Designers', services: [
+    ['Design Consultation', 'Consultation', 0, 30, 0], ['Measurement Session', 'Consultation', 0, 20, 0], ['Blouse Stitching', 'Stitching', 1200, 30, 0],
+    ['Salwar Suit Stitching', 'Stitching', 1500, 30, 0], ['Lehenga Stitching', 'Stitching', 6500, 45, 0], ['Trial & Fitting', 'Fittings', 0, 30, 0],
+    ['Alterations', 'Alterations', 300, 20, 0], ['Bridal Outfit Consultation', 'Bridal', 0, 60, 0], ['Personal Styling Session', 'Styling', 2500, 60, 0] ] },
+  bridal: { label: 'Makeup & bridal studio', place: 'studio', team: 'Artists', services: [
+    ['Bridal HD Makeup', 'Bridal', 25000, 180, 0], ['Engagement Makeup', 'Bridal', 12000, 120, 0], ['Party Makeup', 'Makeup', 3500, 90, 0],
+    ['Hair Styling', 'Hair', 1500, 45, 0], ['Saree Draping', 'Styling', 800, 30, 0], ['Pre-bridal Facial', 'Skin', 2500, 60, 15],
+    ['Makeup Trial', 'Bridal', 3000, 90, 0], ['Mehendi Artist', 'Mehendi', 5000, 180, 0] ] },
+  nails: { label: 'Nail studio', place: 'studio', team: 'Nail artists', services: [
+    ['Gel Manicure', 'Manicure', 950, 45, 21], ['Gel Pedicure', 'Pedicure', 1100, 50, 21], ['Acrylic Extensions', 'Extensions', 2500, 120, 21],
+    ['Gel Extensions', 'Extensions', 2200, 105, 21], ['Nail Art (per set)', 'Nail art', 800, 45, 21], ['Refill', 'Extensions', 1200, 60, 21],
+    ['Removal', 'Care', 400, 30, 0] ] },
+  barber: { label: 'Barber & men’s grooming', place: 'barbershop', team: 'Barbers', services: [
+    ['Haircut', 'Hair', 350, 30, 28], ['Beard Trim & Shape', 'Beard', 200, 20, 14], ['Haircut + Beard', 'Combos', 500, 45, 28],
+    ['Hot Towel Shave', 'Beard', 400, 30, 14], ['Hair Colour', 'Hair', 900, 45, 45], ['Head Massage', 'Wellness', 300, 20, 21], ['Charcoal Facial', 'Skin', 900, 45, 30] ] },
+  clinic: { label: 'Skin & aesthetics clinic', place: 'clinic', team: 'Specialists', services: [
+    ['Skin Consultation', 'Consultation', 800, 30, 0], ['Chemical Peel', 'Treatments', 3500, 45, 30], ['HydraFacial', 'Treatments', 5000, 60, 30],
+    ['Laser Hair Reduction (session)', 'Laser', 4000, 45, 42], ['Microneedling', 'Treatments', 6000, 60, 30], ['Follow-up Visit', 'Consultation', 0, 20, 0] ] },
+  other: { label: 'Other appointment business', place: 'studio', team: 'Team', services: [
+    ['Consultation', 'Consultation', 0, 30, 0], ['Standard Session', 'Sessions', 1000, 60, 30], ['Extended Session', 'Sessions', 1800, 90, 30] ] }
+};
+
+export function defaultSettings(demo = false) {
+  return { salon: 'Beautipalor', business: 'salon', theme: 'noir', tagline: '', open: '10:00', close: '20:00', step: 30, winback: 60, cap: 2, owner: '', review: '', maps: '',
+    winbackCode: 'MISSU100', winbackDiscount: 100, birthdayCode: 'BDAY150', birthdayDiscount: 150, demo };
+}
+
+// Brings a data file written by an older version up to the current shape without touching existing values.
+export function normalize(state) {
+  state.settings = { ...defaultSettings(!!state.settings?.demo), ...state.settings };
+  for (const key of ['services', 'staff', 'customers', 'appointments', 'waitlist', 'calls', 'campaigns', 'messages', 'blocks']) if (!Array.isArray(state[key])) state[key] = [];
+  if (!state.sessions || typeof state.sessions !== 'object') state.sessions = {};
+  for (const member of state.staff) { member.services ??= []; member.daysOff ??= []; member.calendarId ??= ''; }
+  for (const person of state.customers) { person.tags ??= ''; person.notes ??= ''; person.birthday ??= ''; person.preferredStaff ??= ''; person.consent = !!person.consent; }
+  return state;
+}
 
 export function initial(now = Date.now(), demo = true) {
   const today = day(now);
@@ -38,7 +99,7 @@ export function initial(now = Date.now(), demo = true) {
     { id: 'riya', name: 'Riya Mehta', services: ['hair', 'makeup', 'style', 'nails'], daysOff: [], calendarId: '' }
   ];
   const state = { services, staff, customers: [], appointments: [], waitlist: [], calls: [], campaigns: [], messages: [], sessions: {}, blocks: [],
-    settings: { salon: 'Beautipalor', open: '10:00', close: '20:00', step: 30, winback: 60, cap: 2, owner: '', review: '', maps: '', demo } };
+    settings: defaultSettings(demo) };
   if (!demo) return state;
   const people = ['Ananya Sharma','Meera Kapoor','Diya Patel','Ishita Rao','Sana Khan','Kavya Singh','Neha Verma','Pooja Shah','Aditi Bose','Tara Gupta'];
   state.customers = people.map((name, i) => ({ id: 'c' + i, name, phone: '9190000000' + String(i + 10), consent: i % 4 !== 3, tags: i % 3 === 0 ? 'regular, bridal' : 'regular', birthday: '', notes: '', preferredStaff: '', whatsappAt: null }));
@@ -134,7 +195,9 @@ export function note(state, kind, customerId, message, key, now, extra = {}) {
   }
   const internal = ['waitlist_joined','review_received','opt_out'].includes(kind);
   const phone = extra.owner ? state.settings.owner : person?.phone;
-  state.messages.push({ id: id(), key, kind, customerId, text: message, at: now, phone, status: internal ? 'Recorded' : state.settings.demo ? 'Simulated' : 'Queued',
+  // Without a destination (for example, no owner number configured) the message is recorded as skipped instead of waiting in the queue forever.
+  const status = internal ? 'Recorded' : !phone && extra.channel !== 'calendar' ? 'Skipped' : state.settings.demo ? 'Simulated' : 'Queued';
+  state.messages.push({ id: id(), key, kind, customerId, text: message, at: now, phone, status,
     marketing: marketing.has(kind) || !!extra.marketing, ...extra });
   return true;
 }
@@ -150,7 +213,8 @@ export function book(state, input, now) {
   const slot = slots(state, { ...input, preferred: person.preferredStaff }, now).find(item => item.start === input.start);
   require(slot, 'That time is no longer available. Choose another slot.');
   const offer = person.consent && person.offer?.expires >= day(now) ? person.offer : null;
-  const source = offer && ['WhatsApp', 'Missed call', 'Win-back', 'Campaign'].includes(input.source) ? offer.source : input.source || 'Walk-in';
+  const requested = SOURCES.includes(input.source) ? input.source : 'Walk-in';
+  const source = offer && ['WhatsApp', 'Missed call', 'Win-back', 'Campaign'].includes(requested) ? offer.source : requested;
   const applied = offer && source === offer.source ? offer : null;
   const appointment = { id: id(), customerId: person.id, serviceId: service.id, combo: !!input.combo, addonId: service.addonId, duration: service.duration,
     amount: Math.max(0, service.amount - (applied?.discount || 0)), source, code: applied?.code || '', date: input.date, ...slot, status: 'Booked' };
@@ -160,7 +224,7 @@ export function book(state, input, now) {
     const call = [...state.calls].reverse().find(item => item.customerId === person.id && !item.booked && now - item.at < 86400000);
     if (call) call.booked = appointment.id;
   }
-  const message = person.name + ', your ' + service.label + ' is confirmed for ' + appointment.date + ' at ' + appointment.start + '. ' + amountText(appointment.amount) + '.' + (state.settings.maps ? ' Directions: ' + state.settings.maps : '');
+  const message = person.name + ', your ' + service.label + ' at ' + state.settings.salon + ' is confirmed for ' + appointment.date + ' at ' + appointment.start + '. ' + amountText(appointment.amount) + '.' + (state.settings.maps ? ' Directions: ' + state.settings.maps : '');
   note(state, 'booking_confirmed', person.id, message, 'booking:' + appointment.id, now, { appointmentId: appointment.id });
   note(state, 'owner_booking', person.id, message, 'owner-booking:' + appointment.id, now, { owner: true, appointmentId: appointment.id });
   calendar(state, appointment, 'upsert', now);
@@ -271,15 +335,17 @@ export function metrics(state, start, end = '9999-12-31', staffId = '') {
 
 export function run(state, now = Date.now(), manual = false) {
   const today = day(now);
-  const localHour = Number(new Intl.DateTimeFormat('en-GB', { timeZone: 'Asia/Kolkata', hour: '2-digit', hourCycle: 'h23' }).format(now));
+  const localHour = hourIn(now);
+  const awake = manual || (localHour >= QUIET_END && localHour < QUIET_START);
   const created = state.messages.length;
+  for (const item of state.waitlist.filter(item => ['Waiting', 'Offered'].includes(item.status) && item.date < today)) item.status = 'Expired';
   for (const item of state.waitlist.filter(item => item.status === 'Offered' && item.offer.expires <= now)) item.status = 'Waiting';
   const releasedIds = new Set(state.waitlist.filter(item => item.offer?.expires <= now).map(item => item.offer.appointmentId));
   for (const appointment of state.appointments.filter(item => item.status === 'Cancelled' && releasedIds.has(item.id) && instant(item.date, item.start) > now)) offerWaitlist(state, appointment, now);
   for (const appointment of state.appointments) {
     if (appointment.status === 'Booked') {
       const remaining = instant(appointment.date, appointment.start) - now;
-      const window = appointment.date === dateAfter(today, 1) ? 'tomorrow' : remaining > 0 && remaining <= 7200000 ? 'today' : '';
+      const window = appointment.date === dateAfter(today, 1) && awake ? 'tomorrow' : remaining > 0 && remaining <= 7200000 ? 'today' : '';
       if (window) {
         const prep = state.services.find(service => service.id === appointment.serviceId)?.prep || '';
         note(state, 'appt_reminder', appointment.customerId, 'Appointment on ' + appointment.date + ' at ' + appointment.start + ' for ' + label(state, appointment) + '. ' + prep,
@@ -296,26 +362,33 @@ export function run(state, now = Date.now(), manual = false) {
       }
     }
   }
+  const lastDone = new Map();
+  const upcoming = new Set();
+  for (const item of state.appointments) {
+    if (item.status === 'Done' && (!lastDone.has(item.customerId) || (item.date + item.start).localeCompare(lastDone.get(item.customerId).date + lastDone.get(item.customerId).start) > 0)) lastDone.set(item.customerId, item);
+    if (item.status === 'Booked' && instant(item.date, item.start) > now) upcoming.add(item.customerId);
+  }
+  const s = state.settings;
   for (const person of state.customers) {
-    const last = state.appointments.filter(item => item.customerId === person.id && item.status === 'Done').sort((a,b) => (b.date + b.start).localeCompare(a.date + a.start))[0];
-    const future = state.appointments.some(item => item.customerId === person.id && item.status === 'Booked' && instant(item.date, item.start) > now);
-    if (last && !future && (manual || localHour >= 11)) {
+    const last = lastDone.get(person.id);
+    const future = upcoming.has(person.id);
+    if (last && !future && awake && (manual || localHour >= 11)) {
       const service = state.services.find(item => item.id === last.serviceId);
       if (service?.active && service.repeat && today >= dateAfter(last.date, service.repeat)) {
         note(state, 'service_due', person.id, person.name + ', your ' + service.name + ' is due. Would you like to book?', 'due:' + last.id, now, { buttons: [option('due-book', 'Book appointment')] });
       }
       const milestone = today >= dateAfter(last.date, 90) ? 90 : today >= dateAfter(last.date, state.settings.winback) ? state.settings.winback : 0;
       if (milestone && today <= dateAfter(last.date, 96)) {
-        if (note(state, 'winback', person.id, 'We miss you, ' + person.name + '! Use MISSU100 for ₹100 off this week.', 'winback:' + last.id + ':' + milestone, now,
-          { buttons: [option('winback-book', 'Book appointment')] })) person.offer = { code: 'MISSU100', discount: 100, expires: dateAfter(today, 7), source: 'Win-back' };
+        if (note(state, 'winback', person.id, 'We miss you at ' + s.salon + ', ' + person.name + '! Use ' + s.winbackCode + ' for ' + amountText(s.winbackDiscount) + ' off this week.', 'winback:' + last.id + ':' + milestone, now,
+          { buttons: [option('winback-book', 'Book appointment')] })) person.offer = { code: s.winbackCode, discount: s.winbackDiscount, expires: dateAfter(today, 7), source: 'Win-back' };
       }
     }
-    if ((manual || localHour >= 9) && person.birthday === today.slice(5).split('-').reverse().join('-')) {
-      if (note(state, 'birthday_offer', person.id, 'Happy birthday, ' + person.name + '! Enjoy ₹150 off this month with BDAY150.', 'birthday:' + person.id + ':' + today, now,
-        { buttons: [option('campaign-book', 'Book appointment')] })) person.offer = { code: 'BDAY150', discount: 150, expires: dateAfter(today, 30), source: 'Campaign' };
+    if (awake && person.birthday === today.slice(5).split('-').reverse().join('-')) {
+      if (note(state, 'birthday_offer', person.id, 'Happy birthday, ' + person.name + '! ' + s.salon + ' wishes you a lovely year. Enjoy ' + amountText(s.birthdayDiscount) + ' off this month with ' + s.birthdayCode + '.', 'birthday:' + person.id + ':' + today, now,
+        { buttons: [option('campaign-book', 'Book appointment')] })) person.offer = { code: s.birthdayCode, discount: s.birthdayDiscount, expires: dateAfter(today, 30), source: 'Campaign' };
     }
   }
-  for (const campaign of state.campaigns.filter(item => item.status === 'Scheduled' && item.date <= today && (manual || localHour >= 9))) {
+  for (const campaign of state.campaigns.filter(item => item.status === 'Scheduled' && item.date <= today && awake)) {
     campaign.recipients = 0;
     for (const person of state.customers.filter(person => campaign.segment === 'all' || person.tags.toLowerCase().split(',').some(tag => tag.trim() === campaign.segment))) {
       if (note(state, campaign.template, person.id, campaign.name + (campaign.code ? '. Use ' + campaign.code + ' when booking.' : ''),
@@ -368,13 +441,13 @@ export function chat(state, input, now) {
   }
   if (lower === 'start offers') {
     customer(state, { phone: person.phone, consent: true }, now);
-    return reply('You’re subscribed to salon offers. Reply STOP anytime to unsubscribe.');
+    return reply('You’re subscribed to offers from ' + state.settings.salon + '. Reply STOP anytime to unsubscribe.');
   }
   if (choice === 'callback') {
     note(state, 'owner_callback', person.id, (person.name || person.phone) + ' requested a callback.', 'callback:' + id(), now, { owner: true });
-    return reply('The salon team has been notified.');
+    return reply('The ' + state.settings.salon + ' team has been notified and will call you back soon.');
   }
-  const [action, target] = choice.split(':');
+  const [action, target] = splitChoice(choice);
   if (['accept','decline'].includes(action)) {
     const item = row(state.waitlist.filter(item => item.customerId === person.id), target, 'Waitlist offer not found.');
     if (item.status !== 'Offered' || item.offer?.expires <= now) return reply('This offer has closed. You can still request another appointment.', [option('book', 'Book appointment')]);
@@ -469,7 +542,7 @@ export function chat(state, input, now) {
     return finishChat();
   }
   if (session.step === 'name') {
-    require(choice.length >= 2, 'Enter the customer name.');
+    if (choice.length < 2) return reply('Please share the name for your booking.');
     customer(state, { phone: person.phone, name: choice }, now);
     return finishChat();
   }
@@ -558,13 +631,41 @@ export function action(state, input, now = Date.now()) {
       return block;
     }
     case 'unblock': state.blocks = state.blocks.filter(item => item.id !== input.id); return {};
+    case 'template': {
+      const kind = BUSINESS_TYPES[input.business];
+      require(kind, 'Choose a business type.');
+      if (input.replace) for (const service of state.services) service.active = false;
+      if (!state.staff.length) state.staff.push({ id: id(), name: 'Owner', services: [], daysOff: [], calendarId: '' });
+      let added = 0;
+      for (const [name, category, price, duration, repeat] of kind.services) {
+        let service = state.services.find(item => item.name.toLowerCase() === name.toLowerCase());
+        if (!service) {
+          service = { id: id(), name, category, price, duration, repeat, addon: '', discount: 0, prep: '' };
+          state.services.push(service);
+          added++;
+        }
+        service.active = true;
+        for (const member of state.staff) if (!member.services.includes(service.id)) member.services.push(service.id);
+      }
+      state.settings.business = input.business;
+      return { added, total: kind.services.length };
+    }
     case 'settings': {
-      require(text(input.salon) && goodTime(input.open) && goodTime(input.close) && input.open < input.close, 'Enter a salon name and valid opening hours.');
+      require(text(input.salon) && goodTime(input.open) && goodTime(input.close) && input.open < input.close, 'Enter a business name and valid opening hours.');
+      require(!input.business || BUSINESS_TYPES[input.business], 'Choose a business type.');
+      require(!input.theme || THEMES.includes(input.theme), 'Choose a colour theme.');
+      for (const field of ['winbackDiscount', 'birthdayDiscount']) require(input[field] === undefined || (Number.isInteger(input[field]) && input[field] >= 0 && input[field] <= 100000), 'Enter a valid offer discount.');
+      for (const field of ['winbackCode', 'birthdayCode']) require(input[field] === undefined || /^[A-Za-z0-9_-]{3,20}$/.test(input[field]), 'Offer codes use 3–20 letters or numbers.');
       require(Number.isInteger(input.step) && input.step >= 5 && input.step <= 120 && Number.isInteger(input.cap) && input.cap >= 0 && input.cap <= 20 &&
         Number.isInteger(input.winback) && input.winback > 0 && input.winback < 90, 'Check the slot, campaign and win-back limits.');
       for (const field of ['review', 'maps']) require(!input[field] || /^https:\/\/[^\s]+$/.test(input[field]), 'Use an HTTPS link.');
       Object.assign(state.settings, { salon: text(input.salon), open: input.open, close: input.close, step: input.step, cap: input.cap, winback: input.winback,
         owner: input.owner ? phoneOf(input.owner) : '', review: text(input.review, 500), maps: text(input.maps, 500) });
+      if (input.business) state.settings.business = input.business;
+      if (input.theme) state.settings.theme = input.theme;
+      if (input.tagline !== undefined) state.settings.tagline = text(input.tagline, 80);
+      for (const field of ['winbackDiscount', 'birthdayDiscount']) if (input[field] !== undefined) state.settings[field] = input[field];
+      for (const field of ['winbackCode', 'birthdayCode']) if (input[field] !== undefined) state.settings[field] = input[field].toUpperCase();
       return state.settings;
     }
     default: throw new Error('Unknown action.');
