@@ -1,0 +1,53 @@
+{
+  "name": "Beautipalor · Provider ingress",
+  "active": false,
+  "settings": { "executionOrder": "v1", "timezone": "Asia/Kolkata" },
+  "nodes": [
+    {
+      "id": "59cfba79-c64d-4209-bf9e-6afde87a4d71",
+      "name": "Authenticated provider event",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [0, 0],
+      "webhookId": "bbd895b4-d754-46de-a059-cfb08e5a3df0",
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "beautipalor-ingress",
+        "authentication": "headerAuth",
+        "responseMode": "lastNode",
+        "options": {}
+      }
+    },
+    {
+      "id": "949dec8b-59a0-42a2-a186-99f1ccab68de",
+      "name": "Normalize and validate event",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [250, 0],
+      "parameters": {
+        "jsCode": "const body = $input.first().json.body;\nconst kind = body.kind;\nif (!['missed-call', 'whatsapp', 'calendar'].includes(kind)) throw new Error('Unsupported Beautipalor event kind');\nconst { kind: ignored, ...payload } = body;\nreturn [{ json: { kind, payload } }];"
+      }
+    },
+    {
+      "id": "a11729bf-31f6-4804-adef-9c4ce080526f",
+      "name": "Forward to Beautipalor",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [500, 0],
+      "parameters": {
+        "method": "POST",
+        "url": "={{ 'http://127.0.0.1:5192/hooks/' + $json.kind }}",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify($json.payload) }}",
+        "options": {}
+      }
+    }
+  ],
+  "connections": {
+    "Authenticated provider event": { "main": [[{ "node": "Normalize and validate event", "type": "main", "index": 0 }]] },
+    "Normalize and validate event": { "main": [[{ "node": "Forward to Beautipalor", "type": "main", "index": 0 }]] }
+  }
+}
