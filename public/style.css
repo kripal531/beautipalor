@@ -1,7 +1,13 @@
 /* ---------- Themes ----------
-   Every colour comes from these variables. "noir" is the default premium look:
-   onyx sidebar, ivory canvas and champagne-gold accents. */
-:root,[data-theme="noir"]{
+   Every colour comes from these variables. "mocha" is the default calm-premium look:
+   beige #E8DCC4 canvas, brown #8B5E3C accents and charcoal #333333 sidebar and text. */
+:root,[data-theme="mocha"]{
+  --bg:#f4eee2;--surface:#fbf8f2;--surface-2:#e8dcc4;--border:#ddcfb4;--line:#ebe2d1;--ink:#333333;--muted:#6b6158;--label:#4a423b;
+  --side:#333333;--side-2:#3c3a38;--side-3:#4a4541;--side-line:#4a4541;--side-ink:#f2eadb;--side-muted:#b5aa98;
+  --accent:#8b5e3c;--accent-ink:#fbf5ea;--gold:#c4915f;--gold-2:#e8dcc4;--gold-ink:#6e4a2f;--gold-soft:#f1e6d3;
+  --hero-1:#2b2b2b;--hero-2:#4f3b2c;--hero-ink:#f6efe3;--hero-muted:#d8ccb7;--focus:#8b5e3c;--backdrop:#1f1f1fcc;
+  --c1:#333333;--c2:#8b5e3c;--c3:#b89b72;--c4:#6f7a68;--c5:#c4915f;--c6:#d6c3a0;--c7:#9a8f84}
+[data-theme="noir"]{
   --bg:#f7f4ee;--surface:#fffdf9;--surface-2:#f3eee5;--border:#e7dfd2;--line:#efe9df;--ink:#1d1a17;--muted:#6f675d;--label:#4a433b;
   --side:#121110;--side-2:#1d1b18;--side-3:#2a2722;--side-line:#2f2b25;--side-ink:#efe8db;--side-muted:#a1978a;
   --accent:#1d1a17;--accent-ink:#f7efe0;--gold:#c6a15b;--gold-2:#e6cf98;--gold-ink:#7a5b22;--gold-soft:#f4ecdb;
@@ -196,6 +202,7 @@ td{white-space:nowrap}
 .swatch-colors{display:flex}
 .swatch-colors i{width:16px;height:16px;border-radius:50%;border:2px solid var(--surface);margin-left:-5px}
 .swatch-colors i:first-child{margin-left:0}
+[data-swatch="mocha"] i:nth-child(1){background:#333333}[data-swatch="mocha"] i:nth-child(2){background:#8b5e3c}[data-swatch="mocha"] i:nth-child(3){background:#e8dcc4}
 [data-swatch="noir"] i:nth-child(1){background:#121110}[data-swatch="noir"] i:nth-child(2){background:#c6a15b}[data-swatch="noir"] i:nth-child(3){background:#f7f4ee}
 [data-swatch="emerald"] i:nth-child(1){background:#0c231c}[data-swatch="emerald"] i:nth-child(2){background:#c2a05a}[data-swatch="emerald"] i:nth-child(3){background:#f5f3ec}
 [data-swatch="plum"] i:nth-child(1){background:#2a1426}[data-swatch="plum"] i:nth-child(2){background:#c9937e}[data-swatch="plum"] i:nth-child(3){background:#faf6f3}

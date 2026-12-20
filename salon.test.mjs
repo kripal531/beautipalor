@@ -124,7 +124,7 @@ test('any business type can load a starter menu and old data files are upgraded'
   assert.ok(state.staff.every(member => member.services.length >= 9));
   assert.throws(() => action(state, { type:'template', business:'casino' }, now), /business type/);
   const old = normalize({ settings:{ salon:'Glow Spa', open:'09:00', close:'19:00', step:30, winback:60, cap:2, demo:false }, services:[], staff:[], customers:[{ id:'x', phone:'919000000001', name:'A' }] });
-  assert.equal(old.settings.theme, 'noir');
+  assert.equal(old.settings.theme, 'mocha');
   assert.equal(old.settings.winbackCode, 'MISSU100');
   assert.deepEqual(old.waitlist, []);
   assert.equal(old.customers[0].tags, '');

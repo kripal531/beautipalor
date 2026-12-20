@@ -46,7 +46,7 @@ const palette = ['','sage','peach','gold'];
 const kind = () => state.businessTypes?.[state.settings.business] || { label:'Appointment business', place:'studio', team:'Team' };
 const teamLabel = () => kind().team;
 const SOURCES = ['Walk-in','WhatsApp','Missed call','Phone','Instagram','Website','Waitlist','Due reminder','Win-back','Campaign'];
-const THEMES = [{id:'noir',name:'Noir & champagne gold'},{id:'emerald',name:'Emerald & antique gold'},{id:'plum',name:'Aubergine & rose gold'},{id:'midnight',name:'Midnight navy & champagne'}];
+const THEMES = [{id:'mocha',name:'Beige, brown & charcoal'},{id:'noir',name:'Noir & champagne gold'},{id:'emerald',name:'Emerald & antique gold'},{id:'plum',name:'Aubergine & rose gold'},{id:'midnight',name:'Midnight navy & champagne'}];
 const avatar = (name, index = 0) => '<span class="avatar ' + palette[index % 4] + '" aria-hidden="true">' + escape(initials(name)) + '</span>';
 const chip = label => '<span class="chip ' + (['Booked','Done','Opted in','Active','Processed','Sent','Confirmed'].includes(label) ? 'green' :
   ['Cancelled','No-show','Inactive','Opted out','Suppressed','Expired','Failed','Skipped'].includes(label) ? 'peach' : ['Waiting','Offered','Scheduled','Queued'].includes(label) ? 'gold' : '') + '">' + escape(label) + '</span>';
@@ -77,7 +77,7 @@ async function load() {
     query.set('staff', staffFilter);
   }
   state = await api('/api/state?' + query);
-  document.documentElement.dataset.theme = state.settings.theme || 'noir';
+  document.documentElement.dataset.theme = state.settings.theme || 'mocha';
   document.title = state.settings.salon + ' · Appointments';
   render();
 }

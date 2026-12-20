@@ -30,7 +30,7 @@ const hourIn = now => Number(new Intl.DateTimeFormat('en-GB', { timeZone: 'Asia/
 const QUIET_END = 9;
 const QUIET_START = 21;
 export const SOURCES = ['Walk-in', 'WhatsApp', 'Missed call', 'Waitlist', 'Due reminder', 'Win-back', 'Campaign', 'Phone', 'Instagram', 'Website'];
-export const THEMES = ['noir', 'emerald', 'plum', 'midnight'];
+export const THEMES = ['mocha', 'noir', 'emerald', 'plum', 'midnight'];
 
 // Business types the workspace can be set up for, with a starter service catalogue for each.
 export const BUSINESS_TYPES = {
@@ -69,7 +69,7 @@ export const BUSINESS_TYPES = {
 };
 
 export function defaultSettings(demo = false) {
-  return { salon: 'Beautipalor', business: 'salon', theme: 'noir', tagline: '', open: '10:00', close: '20:00', step: 30, winback: 60, cap: 2, owner: '', review: '', maps: '',
+  return { salon: 'Beautipalor', business: 'salon', theme: 'mocha', tagline: '', open: '10:00', close: '20:00', step: 30, winback: 60, cap: 2, owner: '', review: '', maps: '',
     winbackCode: 'MISSU100', winbackDiscount: 100, birthdayCode: 'BDAY150', birthdayDiscount: 150, demo };
 }
 

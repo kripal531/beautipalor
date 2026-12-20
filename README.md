@@ -11,7 +11,7 @@ Without a data file the app opens the demo salon with fictional clients. To star
 ## Set up any business
 
 1. In **Settings → Business profile**, enter the business name, choose the business type (salon, parlour, spa, boutique, bridal studio, nail studio, barber, clinic or other), opening hours and owner WhatsApp number.
-2. Choose a colour theme: Noir & champagne gold (default), Emerald & antique gold, Aubergine & rose gold or Midnight navy & champagne.
+2. Choose a colour theme: Beige, brown & charcoal (default), Noir & champagne gold, Emerald & antique gold, Aubergine & rose gold or Midnight navy & champagne.
 3. In **Starter service menu**, load the ready-made menu for your business type, then edit prices and durations in **Services**. Tick **Hide my current services** to replace the existing menu; past bookings are kept.
 4. Add team members and assign their services. Set the win-back and birthday offer codes and discounts.
 
