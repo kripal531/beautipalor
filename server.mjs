@@ -69,7 +69,7 @@ function load() {
       if (COUNTRIES[env.BUSINESS_COUNTRY]) action(fresh, { type: 'settings', country: env.BUSINESS_COUNTRY, timezone: env.BUSINESS_TIMEZONE });
       if (BUSINESS_TYPES[env.BUSINESS_TYPE]) action(fresh, { type: 'template', business: env.BUSINESS_TYPE });
     }
-    return fresh;
+    return normalize(fresh);
   }
   try {
     const saved = normalize(JSON.parse(readFileSync(file, 'utf8')));
