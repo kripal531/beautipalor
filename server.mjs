@@ -3,7 +3,7 @@ import { readFileSync, writeFileSync, renameSync, mkdirSync, existsSync, readdir
 import { resolve, dirname, join, basename } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { timingSafeEqual, createHmac, randomBytes, scryptSync } from 'node:crypto';
-import { initial, normalize, action, slots, run, day, dateAfter, metrics, missedCall, chat, BUSINESS_TYPES } from './salon.mjs';
+import { initial, normalize, action, slots, run, day, dateAfter, metrics, missedCall, chat, canMarket, expireMessages, outdated, previews, testClients, BUSINESS_TYPES, CONSENT_METHODS, COUNTRIES } from './salon.mjs';
 
 const root = dirname(fileURLToPath(import.meta.url));
 const env = process.env;
@@ -34,7 +34,7 @@ function save(value) {
 let lastBackup = '';
 function backup() {
   if (!backups) return;
-  const today = day();
+  const today = day(Date.now(), state.settings.timezone);
   if (lastBackup === today) return;
   const folder = join(dirname(file), 'backups');
   try {
@@ -50,6 +50,13 @@ function backup() {
   }
 }
 
+// Kept outside the daily rotation, so test data can be brought back at any time.
+function backupBefore(label) {
+  const folder = join(dirname(file), 'backups');
+  mkdirSync(folder, { recursive: true });
+  copyFileSync(file, join(folder, basename(file, '.json') + '-before-' + label + '-' + Date.now() + '.json'));
+}
+
 function load() {
   if (!existsSync(file)) {
     const demo = env.SALON_DEMO !== '0';
@@ -59,12 +66,15 @@ function load() {
       fresh.services = [];
       fresh.staff = [{ id: 'owner', name: 'Owner', services: [], daysOff: [], calendarId: '' }];
       if (env.BUSINESS_NAME) fresh.settings.salon = env.BUSINESS_NAME.slice(0, 120);
+      if (COUNTRIES[env.BUSINESS_COUNTRY]) action(fresh, { type: 'settings', country: env.BUSINESS_COUNTRY, timezone: env.BUSINESS_TIMEZONE });
       if (BUSINESS_TYPES[env.BUSINESS_TYPE]) action(fresh, { type: 'template', business: env.BUSINESS_TYPE });
     }
     return fresh;
   }
   try {
-    return normalize(JSON.parse(readFileSync(file, 'utf8')));
+    const saved = normalize(JSON.parse(readFileSync(file, 'utf8')));
+    expireMessages(saved);
+    return saved;
   } catch (error) {
     console.error('Could not read ' + file + '. Restore the latest copy from the backups folder next to it.');
     throw error;
@@ -116,12 +126,12 @@ function authorized(value) {
 }
 
 // ---------- HTTP helpers ----------
-async function body(request) {
+async function body(request, limit = 64000) {
   const chunks = [];
   let size = 0;
   for await (const chunk of request) {
     size += chunk.length;
-    if (size > 64000) throw new Error('Request is too large.');
+    if (size > limit) throw new Error('Request is too large.');
     chunks.push(chunk);
   }
   const buffer = Buffer.concat(chunks).toString('utf8');
@@ -153,9 +163,11 @@ function sameOrigin(request) {
 
 const assets = {
   '/': ['index.html', 'text/html'], '/login': ['login.html', 'text/html'], '/app.js': ['app.js', 'text/javascript'], '/login.js': ['login.js', 'text/javascript'],
-  '/style.css': ['style.css', 'text/css'], '/logo.svg': ['logo.svg', 'image/svg+xml'], '/logo-full.svg': ['logo-full.svg', 'image/svg+xml']
+  '/style.css': ['style.css', 'text/css'], '/logo.svg': ['logo.svg', 'image/svg+xml'], '/logo-full.svg': ['logo-full.svg', 'image/svg+xml'],
+  '/manifest.webmanifest': ['manifest.webmanifest', 'application/manifest+json'], '/apple-touch-icon.png': ['apple-touch-icon.png', 'image/png'],
+  '/icon-192.png': ['icon-192.png', 'image/png'], '/icon-512.png': ['icon-512.png', 'image/png']
 };
-const publicAssets = new Set(['/login', '/login.js', '/style.css', '/logo.svg', '/logo-full.svg']);
+const publicAssets = new Set(['/login', '/login.js', '/style.css', '/logo.svg', '/logo-full.svg', '/manifest.webmanifest', '/apple-touch-icon.png', '/icon-192.png', '/icon-512.png']);
 const cache = new Map();
 function asset(name) {
   if (!cache.has(name) || env.NODE_ENV !== 'production') cache.set(name, readFileSync(resolve(root, 'public', name)));
@@ -176,14 +188,14 @@ const app = createServer(async (request, response) => {
       if (!publicAssets.has(path) && !signedIn(request)) return redirect(response, '/login');
       if (path === '/login' && (!password || signedIn(request))) return redirect(response, '/');
       const [filename, type] = assets[path];
-      response.writeHead(200, { ...security, 'content-type': type + '; charset=utf-8', 'cache-control': 'no-cache' });
+      response.writeHead(200, { ...security, 'content-type': type + (type === 'image/png' ? '' : '; charset=utf-8'), 'cache-control': 'no-cache' });
       return response.end(asset(filename));
     }
     if (path.startsWith('/hooks/')) {
       if (!authorized(request.headers['x-salon-key'])) return json(response, 401, { error: 'Invalid webhook key.' });
       if (method === 'GET' && path === '/hooks/snapshot') return json(response, 200, {
         Customers: state.customers.map(({ notes, ...person }) => person), Services: state.services, Staff: state.staff,
-        Appointments: state.appointments, Waitlist: state.waitlist, Campaigns: state.campaigns, Calls: state.calls, Settings: [state.settings]
+        Appointments: state.appointments.map(({ notes, ...item }) => item), Waitlist: state.waitlist, Campaigns: state.campaigns, Calls: state.calls, Settings: [{ ...state.settings, logo: undefined }]
       });
       if (method === 'POST') {
         const input = await body(request);
@@ -222,12 +234,13 @@ const app = createServer(async (request, response) => {
     if (path === '/api/logout' && method === 'POST') return json(response, 200, { ok: true }, { 'set-cookie': sessionCookie('', 0) });
     if (path.startsWith('/api/') && !signedIn(request)) return json(response, 401, { error: 'Please sign in again.', login: true });
     if (method === 'GET' && path === '/api/state') {
-      const today = day();
+      const today = day(Date.now(), state.settings.timezone);
       const start = url.searchParams.get('start') || dateAfter(today, -6);
       const end = url.searchParams.get('end') || today;
       const staff = url.searchParams.get('staff') || '';
       return json(response, 200, { ...state, sessions: undefined, messages: state.messages.slice(-300), today, start, end, metrics: metrics(state, start, end, staff),
-        connected: !!bridge, auth: !!password,
+        connected: !!bridge, auth: !!password, reachable: state.customers.filter(person => canMarket(state, person)).map(person => person.id), previews: previews(state),
+        testClients: testClients(state).length, countries: COUNTRIES, consentMethods: CONSENT_METHODS,
         businessTypes: Object.fromEntries(Object.entries(BUSINESS_TYPES).map(([key, item]) => [key, { label: item.label, place: item.place, team: item.team, count: item.services.length }])) });
     }
     if (method === 'GET' && path === '/api/slots') {
@@ -236,12 +249,13 @@ const app = createServer(async (request, response) => {
     }
     if (method === 'GET' && path === '/api/export') {
       return json(response, 200, { ...state, sessions: undefined, exportedAt: new Date().toISOString() },
-        { 'content-disposition': 'attachment; filename="mirava-backup-' + day() + '.json"' });
+        { 'content-disposition': 'attachment; filename="mirava-backup-' + day(Date.now(), state.settings.timezone) + '.json"' });
     }
     if (method === 'POST' && path === '/api/action') {
       if (!request.headers['content-type']?.startsWith('application/json') || !sameOrigin(request)) return json(response, 403, { error: 'Invalid request origin.' });
-      const input = await body(request);
+      const input = await body(request, 260000);
       if (['missed-call', 'chat'].includes(input.type) && !state.settings.demo) return json(response, 403, { error: 'Simulators are only available in the demo workspace.' });
+      if (input.type === 'remove-test-data') backupBefore('cleanup');
       const result = mutate(data => action(data, input));
       return json(response, 200, result);
     }
@@ -259,6 +273,8 @@ const app = createServer(async (request, response) => {
 let delivering = false;
 async function deliver() {
   if (!bridge || delivering || state.settings.demo) return;
+  // Checked right before sending, so connecting after a gap never delivers messages about visits that are already over.
+  if (state.messages.some(item => item.status === 'Queued' && outdated(state, item, Date.now()))) mutate(data => expireMessages(data));
   const message = state.messages.find(item => item.status === 'Queued' && (!item.retryAt || item.retryAt <= Date.now()) && (item.channel === 'calendar' || item.phone));
   if (!message) return;
   delivering = true;
