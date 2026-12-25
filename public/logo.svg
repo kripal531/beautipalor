@@ -1,7 +1,4 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 48 48" role="img" aria-label="Mirava">
-  <defs><linearGradient id="g" gradientUnits="userSpaceOnUse" x1="8" y1="8" x2="40" y2="40"><stop offset="0" stop-color="#f1e7d3"/><stop offset=".5" stop-color="#d9ae7e"/><stop offset="1" stop-color="#b57d4e"/></linearGradient></defs>
-  <rect width="48" height="48" rx="12" fill="#333333"/>
-  <path d="M10 37V22.5a7 7 0 0 1 14 0M24 22.5a7 7 0 0 1 14 0V37" fill="none" stroke="url(#g)" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/>
-  <path d="M24 16.8c3.7 6.6 3.7 14.6 0 21.5c-3.7-6.9-3.7-14.9 0-21.5Z" fill="url(#g)"/>
-  <path d="M24 5.3c.5 3.3 1.7 4.5 5 5c-3.3.5-4.5 1.7-5 5c-.5-3.3-1.7-4.5-5-5c3.3-.5 4.5-1.7 5-5Z" fill="#f1e7d3"/>
+  <rect width="48" height="48" rx="11" fill="#333333"/>
+  <path d="M9 36.500V11.500C16.500 13.500 22 20 23.300 29.500V36.500C20.500 28.500 17 23.500 13.800 21.500V36.500Z" fill="#f1e7d3"/><path d="M39 36.500V11.500C31.500 13.500 26 20 24.700 29.500V36.500C27.500 28.500 31 23.500 34.200 21.500V36.500Z" fill="#c4915f"/>
 </svg>
