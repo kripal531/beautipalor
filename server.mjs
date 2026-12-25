@@ -61,7 +61,7 @@ function load() {
       if (env.BUSINESS_NAME) fresh.settings.salon = env.BUSINESS_NAME.slice(0, 120);
       if (BUSINESS_TYPES[env.BUSINESS_TYPE]) action(fresh, { type: 'template', business: env.BUSINESS_TYPE });
     }
-    return fresh;
+    return normalize(fresh);
   }
   try {
     return normalize(JSON.parse(readFileSync(file, 'utf8')));
