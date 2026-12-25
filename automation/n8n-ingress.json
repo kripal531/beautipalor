@@ -1,5 +1,5 @@
 {
-  "name": "Beautipalor · Provider ingress",
+  "name": "Mirava · Provider ingress",
   "active": false,
   "settings": { "executionOrder": "v1", "timezone": "Asia/Kolkata" },
   "nodes": [
@@ -25,12 +25,12 @@
       "typeVersion": 2,
       "position": [250, 0],
       "parameters": {
-        "jsCode": "const body = $input.first().json.body;\nconst kind = body.kind;\nif (!['missed-call', 'whatsapp', 'calendar'].includes(kind)) throw new Error('Unsupported Beautipalor event kind');\nconst { kind: ignored, ...payload } = body;\nreturn [{ json: { kind, payload } }];"
+        "jsCode": "const body = $input.first().json.body;\nconst kind = body.kind;\nif (!['missed-call', 'whatsapp', 'calendar'].includes(kind)) throw new Error('Unsupported Mirava event kind');\nconst { kind: ignored, ...payload } = body;\nreturn [{ json: { kind, payload } }];"
       }
     },
     {
       "id": "a11729bf-31f6-4804-adef-9c4ce080526f",
-      "name": "Forward to Beautipalor",
+      "name": "Forward to Mirava",
       "type": "n8n-nodes-base.httpRequest",
       "typeVersion": 4.2,
       "position": [500, 0],
@@ -48,6 +48,6 @@
   ],
   "connections": {
     "Authenticated provider event": { "main": [[{ "node": "Normalize and validate event", "type": "main", "index": 0 }]] },
-    "Normalize and validate event": { "main": [[{ "node": "Forward to Beautipalor", "type": "main", "index": 0 }]] }
+    "Normalize and validate event": { "main": [[{ "node": "Forward to Mirava", "type": "main", "index": 0 }]] }
   }
 }

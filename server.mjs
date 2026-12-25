@@ -153,9 +153,9 @@ function sameOrigin(request) {
 
 const assets = {
   '/': ['index.html', 'text/html'], '/login': ['login.html', 'text/html'], '/app.js': ['app.js', 'text/javascript'], '/login.js': ['login.js', 'text/javascript'],
-  '/style.css': ['style.css', 'text/css'], '/logo.svg': ['logo.svg', 'image/svg+xml']
+  '/style.css': ['style.css', 'text/css'], '/logo.svg': ['logo.svg', 'image/svg+xml'], '/logo-full.svg': ['logo-full.svg', 'image/svg+xml']
 };
-const publicAssets = new Set(['/login', '/login.js', '/style.css', '/logo.svg']);
+const publicAssets = new Set(['/login', '/login.js', '/style.css', '/logo.svg', '/logo-full.svg']);
 const cache = new Map();
 function asset(name) {
   if (!cache.has(name) || env.NODE_ENV !== 'production') cache.set(name, readFileSync(resolve(root, 'public', name)));
@@ -236,7 +236,7 @@ const app = createServer(async (request, response) => {
     }
     if (method === 'GET' && path === '/api/export') {
       return json(response, 200, { ...state, sessions: undefined, exportedAt: new Date().toISOString() },
-        { 'content-disposition': 'attachment; filename="beautipalor-backup-' + day() + '.json"' });
+        { 'content-disposition': 'attachment; filename="mirava-backup-' + day() + '.json"' });
     }
     if (method === 'POST' && path === '/api/action') {
       if (!request.headers['content-type']?.startsWith('application/json') || !sameOrigin(request)) return json(response, 403, { error: 'Invalid request origin.' });
@@ -292,7 +292,7 @@ const timers = [
 ];
 app.headersTimeout = 15000;
 app.requestTimeout = 30000;
-app.listen(port, host, () => console.log('Beautipalor is running at http://' + (host.includes(':') ? '[' + host + ']' : host) + ':' + port +
+app.listen(port, host, () => console.log('Mirava is running at http://' + (host.includes(':') ? '[' + host + ']' : host) + ':' + port +
   (password ? ' (sign-in required)' : ' (no sign-in: local use only)') + (state.settings.demo ? ' · demo workspace' : '')));
 
 function shutdown(signal) {

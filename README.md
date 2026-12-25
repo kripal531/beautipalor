@@ -1,10 +1,10 @@
-# Beautipalor
+# Mirava
 
-Beautipalor is a booking, client-care and automation workspace for appointment businesses: hair and beauty salons, beauty parlours, spas, boutiques and tailoring studios, makeup and bridal studios, nail studios, barbers and skin clinics. Each business sets its own name, type, service menu, team, hours, offers and colour theme. All appointment times use Asia/Kolkata and prices use ₹.
+Mirava is a booking, client-care and automation workspace for appointment businesses: hair and beauty salons, beauty parlours, spas, boutiques and tailoring studios, makeup and bridal studios, nail studios, barbers and skin clinics. Each business sets its own name, type, service menu, team, hours, offers and colour theme. All appointment times use Asia/Kolkata and prices use ₹.
 
 ## Run the app
 
-Install Node.js 20 or later, open this directory and run `node server.mjs`. Open [Beautipalor](http://127.0.0.1:5192/). The app has no package dependencies. Run `node --test` to check the core workflows.
+Install Node.js 20 or later, open this directory and run `node server.mjs`. Open [Mirava](http://127.0.0.1:5192/). The app has no package dependencies. Run `node --test` to check the core workflows.
 
 Without a data file the app opens the demo salon with fictional clients. To start a real business, see **Go live** below.
 
@@ -73,7 +73,7 @@ node server.mjs
 ```
 
 - Webhooks use `SALON_WEBHOOK_KEY` (at least 16 characters), separately from the dashboard password. Where n8n runs on another host, expose the app over HTTPS and route only the required `/hooks/` endpoints.
-- Import `automation/n8n-ingress.json` in n8n. Set the app base URL in **Forward to Beautipalor** and select a Header Auth credential with `x-salon-key` for the incoming and forwarding nodes. Use your telephony provider’s missed-call callback and the WhatsApp integration to normalize provider events into this workflow. The import includes the shared ingress and delivery contract, and provider-specific nodes require your credentials and template configuration.
+- Import `automation/n8n-ingress.json` in n8n. Set the app base URL in **Forward to Mirava** and select a Header Auth credential with `x-salon-key` for the incoming and forwarding nodes. Use your telephony provider’s missed-call callback and the WhatsApp integration to normalize provider events into this workflow. The import includes the shared ingress and delivery contract, and provider-specific nodes require your credentials and template configuration.
 - Configure the delivery webhook at `N8N_OUTBOX_URL`. Authenticate `x-salon-key`, route calendar events and WhatsApp messages, and acknowledge only after the destination has accepted the operation. Deduplicate delivery attempts by `idempotency-key`. If you use approved WhatsApp templates, map `kind` and button IDs to your templates and pass free-form conversation responses only when your provider permits them.
 - In **Settings**, configure team calendars, business hours, owner phone, directions and the Google review link. Assign each service and add-on to qualified staff.
 - Keep the app as the booking source of truth. To use Sheets and Looker Studio, mirror the snapshot into separate tabs, upserting or replacing rows by ID. To account for external calendar events, sync busy blocks into the app and exclude the events the app itself created.

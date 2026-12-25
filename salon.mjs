@@ -69,13 +69,15 @@ export const BUSINESS_TYPES = {
 };
 
 export function defaultSettings(demo = false) {
-  return { salon: 'Beautipalor', business: 'salon', theme: 'mocha', tagline: '', open: '10:00', close: '20:00', step: 30, winback: 60, cap: 2, owner: '', review: '', maps: '',
+  return { salon: 'Mirava', business: 'salon', theme: 'mocha', tagline: '', open: '10:00', close: '20:00', step: 30, winback: 60, cap: 2, owner: '', review: '', maps: '',
     winbackCode: 'MISSU100', winbackDiscount: 100, birthdayCode: 'BDAY150', birthdayDiscount: 150, demo };
 }
 
 // Brings a data file written by an older version up to the current shape without touching existing values.
 export function normalize(state) {
   state.settings = { ...defaultSettings(!!state.settings?.demo), ...state.settings };
+  // The app was called Beautipalor before; workspaces still on that default name follow the rename.
+  if (state.settings.salon === 'Beautipalor') state.settings.salon = 'Mirava';
   for (const key of ['services', 'staff', 'customers', 'appointments', 'waitlist', 'calls', 'campaigns', 'messages', 'blocks']) if (!Array.isArray(state[key])) state[key] = [];
   if (!state.sessions || typeof state.sessions !== 'object') state.sessions = {};
   for (const member of state.staff) { member.services ??= []; member.daysOff ??= []; member.calendarId ??= ''; }

@@ -99,12 +99,12 @@ function nav(key,glyph) {
 }
 function layout(content) {
   const name = escape(state.settings.salon);
-  return '<div class="layout"><aside class="sidebar ' + (mobileOpen ? 'open' : '') + '" aria-label="Sidebar"><div class="brand"><span class="monogram" aria-hidden="true">' + escape(initials(state.settings.salon)) +
-    '</span><div><b>' + name + '</b><small>' + escape(state.settings.tagline || kind().label) + '</small></div></div><nav aria-label="Workspace"><div class="side-label">Workspace</div>' + nav('overview','grid') + nav('bookings','calendar') +
+  return '<div class="layout"><aside class="sidebar ' + (mobileOpen ? 'open' : '') + '" aria-label="Sidebar"><div class="brand">' + (state.settings.salon === 'Mirava' ? '<img class="brand-logo" src="/logo.svg" alt="">' :
+    '<span class="monogram" aria-hidden="true">' + escape(initials(state.settings.salon)) + '</span>') + '<div><b>' + name + '</b><small>' + escape(state.settings.tagline || kind().label) + '</small></div></div><nav aria-label="Workspace"><div class="side-label">Workspace</div>' + nav('overview','grid') + nav('bookings','calendar') +
     nav('customers','users') + nav('services','sparkle') + nav('waitlist','clock') + '</nav><nav aria-label="Growth"><div class="side-label">Growth</div>' + nav('campaigns','megaphone') +
     nav('automation','bolt') + nav('settings','settings') + '</nav><div class="sidebar-bottom"><div class="workspace">' + avatar('Owner') +
     '<div><b>Owner</b><small>' + escape(state.settings.salon) + '</small></div>' + (state.auth ? '<button type="button" class="icon-button ghost" data-action="logout" aria-label="Sign out" title="Sign out">' + icon('logout') + '</button>' : '') +
-    '</div><p class="powered">Powered by Beautipalor</p></div></aside><main class="main"><header class="topbar"><div class="crumb">' +
+    '</div><p class="powered">Powered by Mirava</p></div></aside><main class="main"><header class="topbar"><div class="crumb">' +
     '<button class="icon-button mobile-toggle" data-action="menu" aria-label="Toggle navigation" aria-expanded="' + mobileOpen + '">' + icon('menu') + '</button><span>Workspace</span>' + icon('right') +
     '<b>' + views[view()] + '</b></div><div class="top-actions"><span class="demo-state"><i></i>' + (state.settings.demo ? 'Demo workspace' : state.connected ? 'n8n configured' : 'Local workspace') +
     '</span><button type="button" class="icon-button" data-action="activity" aria-label="Recent activity">' + icon('bell') + '</button></div></header><div class="content">' + content + '</div></main></div>';

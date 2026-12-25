@@ -129,3 +129,8 @@ test('any business type can load a starter menu and old data files are upgraded'
   assert.deepEqual(old.waitlist, []);
   assert.equal(old.customers[0].tags, '');
 });
+
+test('workspaces still on the old default name become Mirava, custom names stay', () => {
+  assert.equal(normalize({ settings:{ salon:'Beautipalor' } }).settings.salon, 'Mirava');
+  assert.equal(normalize({ settings:{ salon:'Glow Spa' } }).settings.salon, 'Glow Spa');
+});
